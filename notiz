@@ -20,6 +20,8 @@ Zwischenablage (-z) oder über die Standardeingabe, etwa als Heredoc.
                                     @@@ ende
                                 Jeder alte Text muss genau einmal vorkommen, sonst
                                 ändert sich nichts. Mehrere Blöcke nacheinander sind möglich.
+                                Enthält der neue Text den alten und steht er schon in der
+                                Datei, gilt der Block als schon angewendet, nichts ändert sich.
 
 Optionen für neu, ersetze und aendere:
   -z, --zwischenablage          Text aus der Zwischenablage statt aus der Standardeingabe.
@@ -301,12 +303,15 @@ def aendere(v, name, z=False, probe=False):
         alt, neu_ = alt.removesuffix("\n"), neu_.removesuffix("\n")
         anfang = alt.strip().splitlines()[0][:60] if alt.strip() else "(leer)"
         n = text.count(alt) if alt else 0
-        if n == 1:
+        schon = bool(alt) and alt != neu_ and alt in neu_ and neu_ in text
+        if n == 1 and not schon:
             text = text.replace(alt, neu_, 1)
             if z or probe:
                 print(f"Block {i}: passt. Anfang: „{anfang}“")
         else:
-            grund = "der alte Text ist leer" if not alt else f"alter Text kommt {n} Mal vor statt genau einmal"
+            grund = ("der alte Text ist leer" if not alt else
+                     "der neue Text steht schon in der Datei, der Block wurde vermutlich schon angewendet" if schon else
+                     f"alter Text kommt {n} Mal vor statt genau einmal")
             fehlschlaege.append(f"Block {i}: {grund}. Anfang: „{anfang}“")
             if z or probe:
                 print(fehlschlaege[-1])
