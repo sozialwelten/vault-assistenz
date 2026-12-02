@@ -1,0 +1,246 @@
+#!/usr/bin/env python3
+# SPDX-License-Identifier: GPL-3.0-or-later
+"""vault-pruefung: prüft einen Markdown-Vault auf Form, tote Verweise und Redundanzen.
+
+Aufruf:
+  vault-pruefung                 Bericht für den Vault in $OBSIDIAN_VAULT
+  vault-pruefung --voll          alle Funde statt höchstens 40 je Prüfung
+  vault-pruefung --alt 45        Stand-Zeilen älter als 45 Tage melden (Standard 30)
+  vault-pruefung --alles         Redundanzen auch in ausgenommenen Ordnern suchen
+  vault-pruefung PFAD            anderen Vault prüfen
+
+Der Bericht ändert nichts am Vault. Notizen, deren erste Zeile mit „Vertraulich:“
+beginnt, werden nur gezählt und sonst nicht gelesen. Übergaben sind Momentaufnahmen
+und zählen weder bei der Stand-Zeile noch bei den Redundanzen mit.
+
+Welche Ordner eine Stand-Zeile brauchen, wo das Alter der Stand-Zeile zählt, welche
+Ordner bei den Redundanzen fehlen und welche Notizen von Werkzeugen erzeugt werden,
+steht in einer TOML-Datei: $VAULT_PRUEFUNG_KONFIG oder
+~/.config/vault-assistenz/pruefung.toml. Vorlage: pruefung.beispiel.toml.
+Ohne Datei braucht jede Notiz außer Übergaben eine Stand-Zeile.
+"""
+import argparse
+import datetime as dt
+import os
+import re
+import signal
+import sys
+import tomllib
+from collections import defaultdict
+from pathlib import Path
+
+KONFIG = Path.home() / ".config/vault-assistenz/pruefung.toml"
+VORGABEN = {
+    "stand_pflicht": [],        # Ordner, deren Notizen eine Stand-Zeile brauchen; leer heißt: alle
+    "stand_alter": [],          # Ordner, in denen eine alte Stand-Zeile gemeldet wird
+    "ohne_redundanz": [],       # Ordner, die bei den Redundanzen fehlen, etwa Lehrstoff
+    "generiert": [],            # Notizen, die ein Werkzeug erzeugt
+    "uebergaben": ["Assistenz/Übergabe"],
+    "lage": "Assistenz/Lage.md",
+    "fristen": "## Fristen",
+}
+VERBOTEN = set('#^[]|:\\')
+ZAUN = "`" * 3
+
+BETRAG = re.compile(r"(?<![\d.,])(\d{1,3}(?:\.\d{3})*,\d{2})\s?(?:€|Euro\b)")
+NUMMER = re.compile(r"(?<![\w.,/-])(\d{8,15})(?![\w/-]|[.,]\d)")
+LINK = re.compile(r"!?\[\[([^\]|#]*)(?:#([^\]|]*))?(?:\|[^\]]*)?\]\]")
+STAND = re.compile(r"^Stand:\s*(\d{1,2})\.(\d{1,2})\.(\d{4})")
+DATUM = re.compile(r"^-\s+(?:bis\s+)?(\d{1,2})\.(\d{1,2})\.(\d{4})")
+HASHZEILE = re.compile(r"^(#[^\s#]+\s*)+$")
+
+
+def ohne_code(text):
+    """Entfernt Codeblöcke und Inline-Code, damit Beispiele nicht als Verweise zählen."""
+    aus, im_block = [], False
+    for zeile in text.splitlines():
+        if zeile.lstrip().startswith(ZAUN) or zeile.lstrip().startswith("~~~"):
+            im_block = not im_block
+            aus.append("")
+            continue
+        aus.append("" if im_block else re.sub(r"`[^`]*`", "", zeile))
+    return aus
+
+
+def ueberschrift_anker(text):
+    anker = set()
+    for zeile in ohne_code(text):
+        m = re.match(r"^#{1,6}\s+(.*?)\s*$", zeile)
+        if m:
+            anker.add(m.group(1).strip().lower())
+    return anker
+
+
+def konfiguration():
+    pfad = Path(os.environ.get("VAULT_PRUEFUNG_KONFIG", KONFIG)).expanduser()
+    k = dict(VORGABEN)
+    if pfad.is_file():
+        with pfad.open("rb") as f:
+            k.update(tomllib.load(f))
+    return k
+
+
+def unter(rel, ordner):
+    """True, wenn rel in einem der Ordner liegt (Pfadanfang, etwa „Hackerkultur/Anoxinon“)."""
+    return any(rel.parts[:len(Path(o).parts)] == Path(o).parts for o in ordner)
+
+
+def ist_uebergabe(rel, k):
+    return unter(rel, k["uebergaben"]) or "Übergabe" in rel.stem
+
+
+def main():
+    signal.signal(signal.SIGPIPE, signal.SIG_DFL)
+    ap = argparse.ArgumentParser(description="Prüft einen Markdown-Vault, ändert nichts.")
+    ap.add_argument("vault", nargs="?", type=Path, default=os.environ.get("OBSIDIAN_VAULT"))
+    ap.add_argument("--voll", action="store_true", help="alle Funde zeigen")
+    ap.add_argument("--alt", type=int, default=30, help="Tage, ab denen eine Stand-Zeile alt ist")
+    ap.add_argument("--alles", action="store_true", help="Redundanzen auch in ausgenommenen Ordnern suchen")
+    a = ap.parse_args()
+    if not a.vault:
+        sys.exit("vault-pruefung: kein Vault angegeben und OBSIDIAN_VAULT ist nicht gesetzt")
+    k = konfiguration()
+    vault = Path(a.vault).expanduser()
+    if not vault.is_dir():
+        sys.exit(f"vault-pruefung: Ordner nicht gefunden: {vault}")
+    heute = dt.date.today()
+    grenze = 10**9 if a.voll else 40
+
+    alle = sorted(p for p in vault.rglob("*") if p.is_file()
+                  and not any(t.startswith(".") for t in p.relative_to(vault).parts))
+    md = [p for p in alle if p.suffix == ".md"]
+    namen = defaultdict(list)          # Kleinschreibung -> Pfade, für Verweise
+    for p in alle:
+        rel = p.relative_to(vault)
+        namen[(rel.stem if p.suffix == ".md" else rel.name).lower()].append(rel)
+        if p.suffix == ".md":
+            namen[str(rel.with_suffix("")).lower()].append(rel)
+
+    funde = defaultdict(list)
+    texte, vertraulich = {}, 0
+    for p in md:
+        rel = p.relative_to(vault)
+        text = p.read_text(encoding="utf-8", errors="replace")
+        zeilen = text.splitlines()
+        erste = next((z for z in zeilen if z.strip()), "")
+        if erste.startswith("Vertraulich:"):
+            vertraulich += 1
+            continue
+        texte[rel] = text
+        if "conflicted copy" in p.name or "Konflikt" in p.name:
+            funde["Konfliktkopien"].append(f"{rel}")
+        if VERBOTEN & set(p.stem):
+            funde["Unzulässige Zeichen im Dateinamen"].append(f"{rel}")
+        if zeilen[:1] == ["---"]:
+            funde["YAML-Frontmatter"].append(f"{rel}")
+        if erste.startswith("# "):
+            funde["Beginnt mit einer Überschrift"].append(f"{rel}")
+        stand = next((STAND.match(z) for z in zeilen[:4] if STAND.match(z)), None)
+        pflicht = not ist_uebergabe(rel, k) and (not k["stand_pflicht"] or unter(rel, k["stand_pflicht"]))
+        if not stand:
+            if pflicht:
+                funde["Keine Stand-Zeile in den ersten vier Zeilen"].append(f"{rel}")
+        elif unter(rel, k["stand_alter"]) and not ist_uebergabe(rel, k):
+            t, m, j = map(int, stand.groups())
+            try:
+                alter = (heute - dt.date(j, m, t)).days
+            except ValueError:
+                funde["Stand-Zeile mit ungültigem Datum"].append(f"{rel}")
+            else:
+                if alter > a.alt:
+                    funde[f"Stand-Zeile älter als {a.alt} Tage"].append(f"{rel}  (Stand {t:02d}.{m:02d}.{j}, {alter} Tage)")
+        letzte = next((z for z in reversed(zeilen) if z.strip()), "")
+        if not HASHZEILE.match(letzte.strip()):
+            funde["Letzte Zeile ohne Hashtags"].append(f"{rel}")
+
+    for name, pfade in namen.items():
+        md_pfade = [r for r in pfade if r.suffix == ".md" and "/" not in name]
+        if len(md_pfade) > 1:
+            funde["Gleicher Dateiname in mehreren Ordnern"].append(", ".join(str(r) for r in sorted(set(md_pfade))))
+
+    anker_cache, tot = {}, defaultdict(list)
+    for rel, text in texte.items():
+        for nr, zeile in enumerate(ohne_code(text), 1):
+            for m in LINK.finditer(zeile):
+                ziel, anker = m.group(1).strip(), (m.group(2) or "").strip()
+                if not ziel:
+                    continue
+                treffer = namen.get(ziel.lower()) or namen.get(ziel.removesuffix(".md").lower())
+                if not treffer:
+                    tot[ziel].append(f"{rel.stem}:{nr}")
+                elif anker and treffer[0].suffix == ".md":
+                    z = treffer[0]
+                    if z not in anker_cache:
+                        anker_cache[z] = ueberschrift_anker(texte.get(z, ""))
+                    if anker_cache[z] and anker.lower() not in anker_cache[z]:
+                        funde["Verweise auf fehlende Überschrift"].append(f"{rel}:{nr}  [[{ziel}#{anker}]]")
+
+    for ziel, stellen in sorted(tot.items(), key=lambda x: (-len(x[1]), x[0].lower())):
+        funde["Verweise ohne Ziel"].append(f"[[{ziel}]] {len(stellen)}×: " + ", ".join(stellen[:8])
+                                           + (" …" if len(stellen) > 8 else ""))
+
+    lage = Path(k["lage"])
+    if lage in texte:
+        im_abschnitt = False
+        for nr, zeile in enumerate(texte[lage].splitlines(), 1):
+            if zeile.startswith("## "):
+                im_abschnitt = zeile.startswith(k["fristen"])
+                continue
+            m = DATUM.match(zeile) if im_abschnitt else None
+            if m:
+                t, mo, j = map(int, m.groups())
+                try:
+                    if dt.date(j, mo, t) < heute:
+                        funde["Abgelaufene Fristen in „Lage“"].append(f"Zeile {nr}: {zeile[:110]}")
+                except ValueError:
+                    pass
+
+    betraege, nummern, saetze = defaultdict(set), defaultdict(set), defaultdict(set)
+    for rel, text in texte.items():
+        if ist_uebergabe(rel, k) or rel.stem in k["generiert"] or (not a.alles and unter(rel, k["ohne_redundanz"])):
+            continue
+        for zeile in ohne_code(text):
+            for m in BETRAG.finditer(zeile):
+                if m.group(1) != "0,00":
+                    betraege[m.group(1)].add(rel)
+            for m in NUMMER.finditer(zeile):
+                nummern[m.group(1)].add(rel)
+            kern = re.sub(r"^\s*(?:[-*>]|\d+\.|\|)\s*", "", zeile).strip()
+            if len(kern) >= 80 and not kern.startswith("|"):
+                saetze[kern].add(rel)
+    for wert, pfade in sorted(betraege.items(), key=lambda x: -len(x[1])):
+        if len(pfade) > 1:
+            funde["Beträge in mehreren Notizen"].append(f"{wert} €: " + ", ".join(sorted(p.stem for p in pfade)))
+    for wert, pfade in sorted(nummern.items(), key=lambda x: -len(x[1])):
+        if len(pfade) > 1:
+            funde["Nummern in mehreren Notizen"].append(f"{wert}: " + ", ".join(sorted(p.stem for p in pfade)))
+    for satz, pfade in sorted(saetze.items(), key=lambda x: -len(x[1])):
+        if len(pfade) > 1:
+            funde["Gleiche lange Zeilen in mehreren Notizen"].append(f"„{satz[:100]}…“: " + ", ".join(sorted(p.stem for p in pfade)))
+
+    reihenfolge = [
+        "Konfliktkopien", "Verweise ohne Ziel", "Verweise auf fehlende Überschrift",
+        "Abgelaufene Fristen in „Lage“", "Gleiche lange Zeilen in mehreren Notizen",
+        "Nummern in mehreren Notizen", "Beträge in mehreren Notizen",
+        f"Stand-Zeile älter als {a.alt} Tage", "Stand-Zeile mit ungültigem Datum",
+        "Gleicher Dateiname in mehreren Ordnern", "Unzulässige Zeichen im Dateinamen",
+        "YAML-Frontmatter", "Beginnt mit einer Überschrift",
+        "Keine Stand-Zeile in den ersten vier Zeilen", "Letzte Zeile ohne Hashtags",
+    ]
+    print(f"vault-pruefung {heute:%d.%m.%Y}: {len(md)} Notizen, davon {vertraulich} vertraulich und übersprungen")
+    print("Übersicht:")
+    for titel in reihenfolge:
+        print(f"  {len(funde.get(titel, [])):4d}  {titel}")
+    for titel in reihenfolge:
+        liste = funde.get(titel, [])
+        if not liste:
+            continue
+        print(f"\n== {titel} ({len(liste)}) ==")
+        for f in liste[:grenze]:
+            print(f"  {f}")
+        if len(liste) > grenze:
+            print(f"  … und {len(liste) - grenze} weitere, alle mit --voll")
+
+
+if __name__ == "__main__":
+    main()
