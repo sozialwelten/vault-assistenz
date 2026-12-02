@@ -100,23 +100,47 @@ def ablage_lesen():
     fehler("kein Programm für die Zwischenablage gefunden. Unter Wayland: sudo apt install wl-clipboard")
 
 
+def rest_verwerfen():
+    """Verwirft Eingaben, die noch im Terminal warten, und meldet, ob welche da waren.
+
+    Wird ein Inhaltsblock versehentlich ins Terminal eingefügt statt nur kopiert,
+    beantwortet seine erste Zeile die Frage, und der Rest bliebe im Terminal liegen.
+    Ohne diesen Schritt beantwortet er die nächste Frage und landet nach dem Ende
+    von notiz als Befehle in der Shell.
+    """
+    if not sys.stdin.isatty():
+        return False
+    import select
+    import termios
+    import time
+    time.sleep(0.2)
+    wartet = bool(select.select([sys.stdin], [], [], 0)[0])
+    termios.tcflush(sys.stdin.fileno(), termios.TCIFLUSH)
+    return wartet
+
+
 def frage(text):
     print(text, end="", file=sys.stderr, flush=True)
     try:
-        return input().strip()
+        antwort = input().strip()
     except (EOFError, KeyboardInterrupt):
         print(file=sys.stderr)
         fehler("abgebrochen, nichts geändert")
+    if rest_verwerfen():
+        print("Eingefügter Text verworfen, er geht nicht an die Shell weiter.", file=sys.stderr)
+        return None
+    return antwort
 
 
 def eingabe(z=False):
     if z:
         while True:
-            frage("Inhalt jetzt in die Zwischenablage kopieren, dann Enter (Abbruch mit Strg+C) ")
+            if frage("Inhalt jetzt in die Zwischenablage kopieren, dann Enter (Abbruch mit Strg+C) ") is None:
+                print("Gelesen wird trotzdem die Zwischenablage. Beim nächsten Mal reicht Enter.", file=sys.stderr)
             text = ablage_lesen().replace("\r\n", "\n")
             if not text.strip():
                 print("Die Zwischenablage ist leer. Bitte den Inhalt kopieren.", file=sys.stderr)
-            elif re.match(r"\s*(export |notiz |wl-paste)", text):
+            elif re.match(r"\s*(clear;|export |notiz |wl-paste)", text):
                 print("In der Zwischenablage steht noch der Befehl. Bitte den Inhaltsblock kopieren.", file=sys.stderr)
             else:
                 text = text.lstrip("\n")
@@ -135,7 +159,7 @@ def bestaetigen(probe, z):
     if probe:
         print("Probe: nichts geschrieben.")
         return False
-    if z and frage("Schreiben? [j/N] ").lower() not in ("j", "ja", "y"):
+    if z and (frage("Schreiben? [j/N] ") or "").lower() not in ("j", "ja", "y"):
         print("Nicht geschrieben.")
         return False
     return True
