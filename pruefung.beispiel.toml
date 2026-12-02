@@ -1,0 +1,21 @@
+# Vorlage für ~/.config/vault-assistenz/pruefung.toml
+# Ordner werden als Pfadanfang relativ zum Vault angegeben.
+
+# Nur Notizen in diesen Ordnern brauchen eine Stand-Zeile. Leer: alle außer Übergaben.
+stand_pflicht = ["Assistenz", "Verwaltung", "Projekte"]
+
+# Hier meldet vault-pruefung Stand-Zeilen, die älter als --alt Tage sind.
+stand_alter = ["Assistenz", "Verwaltung"]
+
+# Diese Ordner fehlen bei der Suche nach Redundanzen, etwa Lehrstoff mit Beispielzahlen.
+ohne_redundanz = ["Lehrstoff"]
+
+# Notizen, die ein Werkzeug erzeugt. Sie zählen bei den Redundanzen nicht mit.
+generiert = ["Kontoauszug Auswertung"]
+
+# Ordner mit Übergaben, also Momentaufnahmen, die nie überschrieben werden.
+uebergaben = ["Assistenz/Übergabe"]
+
+# Die gemeinsame Lage-Notiz und die Überschrift, unter der ihre Fristen stehen.
+lage = "Assistenz/Lage.md"
+fristen = "## Fristen"
