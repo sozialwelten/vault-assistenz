@@ -86,7 +86,7 @@ def unter(rel, ordner):
 
 
 def ist_uebergabe(rel, k):
-    return unter(rel, k["uebergaben"]) or "Übergabe" in rel.stem
+    return unter(rel, k["uebergaben"]) or "Übergabe" in rel.stem or rel.stem.startswith("Rückblick ")
 
 
 def main():

@@ -22,6 +22,15 @@ Zwischenablage (-z) oder über die Standardeingabe, etwa als Heredoc.
                                 ändert sich nichts. Mehrere Blöcke nacheinander sind möglich.
                                 Enthält der neue Text den alten und steht er schon in der
                                 Datei, gilt der Block als schon angewendet, nichts ändert sich.
+                                Erledigtes kommt in einen eigenen Block:
+                                    @@@ erledigt
+                                    Text, der herausfällt
+                                    @@@ vermerk
+                                    was erledigt wurde (darf fehlen)
+                                    @@@ ende
+                                Der Text fällt aus der Notiz heraus, der Vermerk landet mit
+                                Datum in der Notiz „Rückblick JJJJ-MM“ des laufenden Monats.
+                                Ohne Vermerk wird der herausgefallene Text eingetragen.
 
 Optionen für neu, ersetze und aendere:
   -z, --zwischenablage          Text aus der Zwischenablage statt aus der Standardeingabe.
@@ -33,6 +42,8 @@ Optionen für neu, ersetze und aendere:
 
 NAME ist der Dateiname ohne .md, etwa "Finanzen", oder ein Pfad im Vault,
 etwa "Verwaltung/Finanzen". Der Vault steht in der Umgebungsvariablen OBSIDIAN_VAULT.
+Die Rückblick-Notizen liegen im Ordner „Assistenz/Rückblick“, ein anderer Ordner im
+Vault über NOTIZ_RUECKBLICK. Den Ordner legt notiz nicht selbst an.
 Vor jeder Änderung legt das Programm eine Sicherung unter ~/.local/state/notiz/ an.
 
 Lizenz: GPL-3.0-or-later
@@ -224,6 +235,51 @@ def liste(v, ordner=None):
             print(p.relative_to(v).with_suffix(""))
 
 
+MONATE = ["Januar", "Februar", "März", "April", "Mai", "Juni", "Juli", "August",
+          "September", "Oktober", "November", "Dezember"]
+BLOCK = re.compile(r"^@@@ (alt|erledigt)\n(.*?)(?:^@@@ (neu|vermerk)\n(.*?))?^@@@ ende[ \t]*$",
+                   flags=re.S | re.M)
+HASHTAGS = re.compile(r"\s*(#[^\s#]+\s*)+")
+
+
+def rueckblick(v, jetzt):
+    """Pfad der Rückblick-Notiz des Monats und ihr bisheriger Inhalt, None für eine neue."""
+    ordner = v / os.environ.get("NOTIZ_RUECKBLICK", "Assistenz/Rückblick")
+    if not ordner.is_dir():
+        fehler(f"Ordner für den Rückblick fehlt: {ordner.relative_to(v)}. "
+               "Anlegen oder NOTIZ_RUECKBLICK setzen, nichts geändert")
+    p = ordner / f"Rückblick {jetzt:%Y-%m}.md"
+    return p, (p.read_text(encoding="utf-8") if p.exists() else None)
+
+
+def eintragen(text, neue):
+    """Hängt Zeilen an eine Rückblick-Notiz an, vor die Hashtag-Zeile am Ende."""
+    zeilen = text.rstrip("\n").split("\n")
+    tags = zeilen.pop() if zeilen and HASHTAGS.fullmatch(zeilen[-1]) else None
+    while zeilen and not zeilen[-1].strip():
+        zeilen.pop()
+    if zeilen and not zeilen[-1].startswith("- "):
+        zeilen.append("")
+    zeilen += neue
+    if tags:
+        zeilen += ["", tags]
+    return "\n".join(zeilen) + "\n"
+
+
+def streichen(text, alt):
+    """Entfernt alt aus text. Ganze Zeilen gehen mit ihrem Zeilenumbruch, damit keine Lücke bleibt."""
+    i = text.index(alt)
+    ende = i + len(alt)
+    if (i == 0 or text[i - 1] == "\n") and text[ende:ende + 1] == "\n":
+        ende += 1
+    return text[:i] + text[ende:]
+
+
+def kurzfassung(text):
+    zeilen = [re.sub(r"^[-*]\s+", "", z.strip()) for z in text.splitlines() if z.strip()]
+    return " ".join(zeilen)
+
+
 STAND = re.compile(r"Stand[:\s*]+(?:[A-Za-zäöü]+,\s*)?(\d{1,2}\.\d{1,2}\.\d{4}|\d{4}-\d{2}-\d{2})")
 
 
@@ -317,25 +373,42 @@ def ersetze(v, name, z=False, probe=False):
 def aendere(v, name, z=False, probe=False):
     p = finden(v, name)
     roh = eingabe(z)
-    bloecke = re.findall(r"^@@@ alt\n(.*?)^@@@ neu\n(.*?)^@@@ ende\s*$", roh, flags=re.S | re.M)
+    bloecke = BLOCK.findall(roh)
     if not bloecke:
-        fehler("keine Blöcke gefunden. Form: @@@ alt / Text / @@@ neu / Text / @@@ ende, je auf eigener Zeile")
+        fehler("keine Blöcke gefunden. Form: @@@ alt / Text / @@@ neu / Text / @@@ ende oder "
+               "@@@ erledigt / Text / @@@ vermerk / Text / @@@ ende, je auf eigener Zeile")
+    jetzt = datetime.now()
     vorher = p.read_text(encoding="utf-8")
     text = vorher
-    fehlschlaege = []
-    for i, (alt, neu_) in enumerate(bloecke, 1):
+    fehlschlaege, eintraege = [], []
+    for i, (art, alt, art2, neu_) in enumerate(bloecke, 1):
         alt, neu_ = alt.removesuffix("\n"), neu_.removesuffix("\n")
         anfang = alt.strip().splitlines()[0][:60] if alt.strip() else "(leer)"
         n = text.count(alt) if alt else 0
-        schon = bool(alt) and alt != neu_ and alt in neu_ and neu_ in text
-        if n == 1 and not schon:
-            text = text.replace(alt, neu_, 1)
-            if z or probe:
-                print(f"Block {i}: passt. Anfang: „{anfang}“")
+        if art == "alt" and art2 != "neu" or art == "erledigt" and art2 == "neu":
+            grund = f"auf „@@@ {art}“ folgt „@@@ {art2 or 'ende'}“, erwartet " + (
+                "„@@@ neu“" if art == "alt" else "„@@@ vermerk“ oder „@@@ ende“")
+            ok = False
+        elif art == "erledigt":
+            ok = n == 1
+            grund = ("der Text ist leer" if not alt else
+                     "der Text steht nicht in der Notiz, vermutlich schon erledigt" if n == 0 else
+                     f"der Text kommt {n} Mal vor statt genau einmal")
+            if ok:
+                text = streichen(text, alt)
+                eintraege.append(f"- {jetzt:%d.%m.%Y}, [[{p.stem}]]: {kurzfassung(neu_) or kurzfassung(alt)}")
         else:
+            schon = bool(alt) and alt != neu_ and alt in neu_ and neu_ in text
+            ok = n == 1 and not schon
             grund = ("der alte Text ist leer" if not alt else
                      "der neue Text steht schon in der Datei, der Block wurde vermutlich schon angewendet" if schon else
                      f"alter Text kommt {n} Mal vor statt genau einmal")
+            if ok:
+                text = text.replace(alt, neu_, 1)
+        if ok:
+            if z or probe:
+                print(f"Block {i}: " + ("erledigt, " if art == "erledigt" else "") + f"passt. Anfang: „{anfang}“")
+        else:
             fehlschlaege.append(f"Block {i}: {grund}. Anfang: „{anfang}“")
             if z or probe:
                 print(fehlschlaege[-1])
@@ -343,13 +416,27 @@ def aendere(v, name, z=False, probe=False):
         if z or probe:
             fehler(f"{len(bloecke) - len(fehlschlaege)} von {len(bloecke)} Blöcken passen, nichts geändert")
         fehler(fehlschlaege[0] + ", nichts geändert")
+    if eintraege:
+        rp, rvorher = rueckblick(v, jetzt)
+        rtext = eintragen(rvorher if rvorher is not None else
+                          f"Was im {MONATE[jetzt.month - 1]} {jetzt.year} erledigt wurde. Die Einträge entstehen, "
+                          "wenn eine Assistenz Erledigtes mit einem Block „@@@ erledigt“ aus einer Notiz nimmt.\n\n"
+                          "#Assistenz #Rückblick\n", eintraege)
     if z or probe:
         print(f"{len(bloecke)} von {len(bloecke)} Blöcken passen genau einmal. "
               f"Datei: {p.name}, {len(vorher.splitlines())} Zeilen, danach {len(text.splitlines())}.")
+        if eintraege:
+            print(f"Für {rp.stem}" + (" (neu)" if rvorher is None else "") + ":")
+            for e in eintraege:
+                print(f"  {e}")
     if bestaetigen(probe, z):
         s = sichern(p)
         schreiben(p, text, vorher)
         print(f"{len(bloecke)} Stelle(n) geändert. Sicherung: {s}")
+        if eintraege:
+            if rvorher is not None:
+                sichern(rp)
+            schreiben(rp, rtext, rvorher)
 
 
 def main():

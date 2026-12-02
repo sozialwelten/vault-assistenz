@@ -18,13 +18,15 @@ Die Arbeitsweise hier setzt einen gemeinsamen Vault als Gedächtnis dagegen. Die
 
 **Lebende Dokumente und Übergaben.** Lebende Dokumente beschreiben einen aktuellen Stand und werden beim Aktualisieren vollständig ersetzt, ohne Änderungsvermerke. Sie beginnen mit einer Zeile `Stand: TT.MM.JJJJ.`, danach sagt der erste Satz, worum es geht. `notiz karte` zeigt beides, daran entscheiden Assistenzen, was sie lesen müssen. Übergaben dagegen sind datierte Momentaufnahmen und werden nie überschrieben. Erst die Reihe älterer Übergaben zeigt, was sich über die Zeit hält und was sich verschiebt.
 
+**Rückblick.** Weil Erledigtes aus „Lage“ und anderen Übersichten ganz herausfällt, ginge sonst auch jeder Fortschritt verloren. Deshalb nimmt eine Assistenz Erledigtes mit einem eigenen Block heraus, `@@@ erledigt`. `notiz` streicht den Text und trägt einen kurzen Vermerk mit Datum in eine Monatsnotiz ein, etwa „Rückblick 2026-12“. Das geschieht im selben Befehl, ohne zusätzlichen Schritt. Mit der Zeit entsteht so eine Chronik, aus der sich bei Bedarf eine Zusammenfassung schreiben lässt. Wie Übergaben brauchen Rückblicke keine Stand-Zeile.
+
 **Konventionen.** Eine Notiz „Vault-Konventionen“ legt fest, wie Notizen aufgebaut sind, wohin was gehört und was nicht in den Vault kommt, etwa Zugangsdaten, PDFs oder rohe Transkripte. Jede Assistenz liest sie, bevor sie zum ersten Mal etwas ändert.
 
 **Eine Stelle je Information.** Jede Angabe steht an genau einer Stelle, in der Notiz, die für sie zuständig ist. Andere Notizen verweisen mit `[[Notiz]]` dorthin, statt sie zu wiederholen. Übersichten fassen zusammen und verweisen, sie führen keine eigene Fassung der Einzelheiten. `vault-pruefung` findet Stellen, an denen das nicht eingehalten ist.
 
 **Vorgänge mit externen Stellen.** Ein Vorgang mit einer Behörde, einer Firma oder einem Dienstleister bekommt eine eigene Notiz: Weg mit Link oder Adresse und ob Antworten auf Mails dort überhaupt ankommen, Fall- und Aktenzeichen, eingereichte Unterlagen mit Pfad, Angaben aus Formularen, Verlauf mit Nachforderungen und nächster Schritt mit genauem Weg. Bevor eine Assistenz einen Schritt nach außen anleitet, liest sie diese Notiz. Steht der Weg nicht drin, fragt sie, statt einen anzunehmen.
 
-**Hinweise zwischen den Bereichen.** Findet eine Assistenz etwas, das in den Bereich einer anderen gehört, ändert sie es nicht selbst. Sie gibt einen Hinweisblock aus, den der Mensch in den Chat der anderen Assistenz einfügt: Notiz, Stelle im Wortlaut, was falsch ist, richtiger Stand mit Quelle, Vorschlag. Betrifft es mehrere Bereiche, gibt es einen einzigen Rundbrief an alle. Jede Assistenz nimmt sich, was ihre Notizen betrifft.
+**Hinweise zwischen den Bereichen.** Findet eine Assistenz etwas, das in den Bereich einer anderen gehört, ändert sie es nicht selbst. Sie trägt den Fund in „Lage“ unter „Für andere Bereiche“ ein: betroffene Notiz, was zu tun ist, eintragender Bereich und Datum. Die zuständige Assistenz sieht den Punkt beim nächsten Einstieg, erledigt ihn und nimmt ihn heraus. Rundbriefe an alle Assistenzen haben sich nicht bewährt, weil Assistenzen sich nichts lange merken und mit Nachrichten außerhalb ihres Einstiegs wenig anfangen.
 
 **Vertrauliches.** Notizen, deren erste Zeile mit `Vertraulich:` beginnt, liest eine Assistenz nur auf ausdrückliche Bitte. `notiz karte` markiert sie, `vault-pruefung` zählt sie nur.
 
@@ -57,13 +59,25 @@ neuer Text
 
 Jeder alte Text muss genau einmal in der Notiz vorkommen, sonst ändert sich nichts. Enthält der neue Text den alten und steht er schon in der Datei, war der Block schon angewendet, etwa bei einem doppelt ausgeführten Befehl. Auch dann ändert sich nichts. Vor jeder Änderung legt `notiz` eine Sicherung unter `~/.local/state/notiz/` an.
 
+Erledigtes nimmt ein Block dieser Form heraus:
+
+```
+@@@ erledigt
+- 08.01.2027: Lohnabrechnungen sichern.
+@@@ vermerk
+Lohnabrechnungen gesichert.
+@@@ ende
+```
+
+Der Text fällt aus der Notiz heraus, der Vermerk landet als `- TT.MM.JJJJ, [[Notiz]]: Vermerk` in „Rückblick JJJJ-MM“. Fehlt der Vermerk, wird der herausgefallene Text eingetragen. Beide Blockarten lassen sich in einem Aufruf mischen. Die Rückblick-Notizen liegen in `Assistenz/Rückblick`, ein anderer Ordner im Vault lässt sich über `NOTIZ_RUECKBLICK` einstellen. Den Ordner legt `notiz` nicht selbst an.
+
 Damit ein Befehl im Terminal eindeutig zu erkennen ist, beginnen die Befehle der Assistenzen mit `clear;` und einer Überschrift wie `echo "== Schritt: … =="`.
 
 ## Werkzeuge
 
 | Werkzeug | Zweck |
 |---|---|
-| `notiz` | Notizen lesen, anlegen und ändern. `liste`, `karte` mit Stand und erstem Satz, `zeige` mit `--kopieren` in die Zwischenablage, `neu`, `ersetze` und `aendere` mit `-z` für die Zwischenablage und `--probe` für eine Prüfung ohne Schreiben |
+| `notiz` | Notizen lesen, anlegen und ändern. `liste`, `karte` mit Stand und erstem Satz, `zeige` mit `--kopieren` in die Zwischenablage, `neu`, `ersetze` und `aendere` mit `-z` für die Zwischenablage und `--probe` für eine Prüfung ohne Schreiben. Erledigtes wandert in einen monatlichen Rückblick |
 | `vault-statistik` | Notizen, Wörter, Zeichen und Normseiten, für die letzten Tage, wann Notizen geändert wurden und wie viele Änderungen über `notiz` liefen. Führt je Rechner eine Zeitreihe in `~/.local/state/vault-statistik.csv` |
 | `vault-pruefung` | Bericht über den Vault, ändert nichts. Konfliktkopien, Verweise ohne Ziel oder auf fehlende Überschriften, abgelaufene Fristen in „Lage“, gleiche lange Zeilen, Beträge und Nummern in mehreren Notizen, fehlende oder alte Stand-Zeilen, YAML-Kopf, Überschrift am Anfang, fehlende Hashtags, unzulässige Zeichen und doppelte Dateinamen |
 
@@ -92,6 +106,6 @@ GPL-3.0-or-later, Lizenztext in `LICENSE`.
 
 Vaultassistenz describes a way of working with several AI chat assistants on one shared Markdown vault, and ships three small command line tools for it. The assistants do not touch the files themselves. They hand out ready-made terminal commands that a human runs, so every change stays visible and reviewable.
 
-The method rests on a few conventions: one entry note that a new assistant receives, a short shared status note, living documents that start with a `Stand:` (as-of) date and are replaced as a whole, dated handover snapshots that are never overwritten, one place per piece of information with links instead of copies, a dedicated note for every process with an outside party, and a single circular when a finding concerns several assistants.
+The method rests on a few conventions: one entry note that a new assistant receives, a short shared status note, living documents that start with a `Stand:` (as-of) date and are replaced as a whole, dated handover snapshots that are never overwritten, one place per piece of information with links instead of copies, a dedicated note for every process with an outside party, and a section in the status note where an assistant leaves findings for other assistants. Finished items leave the status note entirely, but `notiz` records them with a date in a monthly review note, so progress is not lost.
 
 `notiz` reads, creates and edits notes. New text comes from the clipboard, because pasting multi-line text from a chat into a terminal breaks quoting. Edits are search-and-replace blocks that must match exactly once, are checked before writing and are backed up. `vault-statistik` counts notes, words and pages over time. `vault-pruefung` reports broken links, outdated status lines, expired deadlines and duplicated amounts, numbers and sentences across notes, configured through a TOML file. The documentation is in German.
