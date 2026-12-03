@@ -26,3 +26,9 @@ fristen = "## Fristen"
 name = "Fristen"
 erinnerung_tage = [7, 1]
 zugang = "~/.config/vault-assistenz/nextcloud.env"
+
+# Weitere Notizen mit Fristen, je mit eigenem Kalender. Der Pfad darf Platzhalter enthalten.
+# [[fristen_kalender.weitere]]
+# notiz = "Hackerkultur/Konferenzen *.md"
+# abschnitt = "## Calls for Participation"
+# name = "Calls"

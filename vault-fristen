@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Fristen aus der Notiz „Lage“ als Termine in einen eigenen CalDAV-Kalender spiegeln.
+"""Fristen aus der Notiz „Lage“ und weiteren Notizen als Termine in eigene CalDAV-Kalender spiegeln.
 
   vault-fristen                 zeigt, was sich ändern würde, ändert nichts
   vault-fristen --schreiben     gleicht den Kalender ab
@@ -9,7 +9,7 @@ ganztägiger Termin mit Erinnerungen. Erkannt werden „- 15.12.2026: …“, �
 01.02.2027: …“ und „- Anfang/Mitte/Ende Februar 2027: …“ (1., 15. oder letzter Tag
 des Monats). Zeilen ohne erkennbares Datum meldet das Programm.
 
-Der Kalender gehört dem Programm: Termine, die nicht mehr in „Lage“ stehen, löscht
+Der Kalender gehört dem Programm: Termine, die nicht mehr in ihrer Notiz stehen, löscht
 es, Änderungen von Hand gehen beim nächsten Abgleich verloren. Gibt es den Kalender
 noch nicht, legt --schreiben ihn an. Termine in anderen Kalendern fasst es nie an.
 
@@ -20,6 +20,17 @@ Einstellungen in derselben TOML-Datei wie vault-pruefung (VAULT_PRUEFUNG_KONFIG 
   name = "Fristen"                 # Anzeigename des Kalenders
   erinnerung_tage = [7, 1]         # Erinnerungen, jeweils um 9 Uhr so viele Tage vorher
   zugang = "~/.config/vault-assistenz/nextcloud.env"
+
+Weitere Quellen bekommen je einen eigenen Kalender. „notiz“ ist ein Pfad relativ zum
+Vault und darf Platzhalter enthalten, dann zählen alle passenden Notizen:
+
+  [[fristen_kalender.weitere]]
+  notiz = "Hackerkultur/Konferenzen *.md"
+  abschnitt = "## Calls for Participation"
+  name = "Calls"
+
+Passt keine Notiz oder fehlt der Abschnitt, bleibt dieser Kalender unberührt, damit
+ein umbenannter Ordner nicht alle Termine löscht.
 
 Die Zugangsdatei enthält NC_URL (CalDAV-Adresse, bei Nextcloud …/remote.php/dav),
 NC_BENUTZER und NC_APP_PASSWORT als Zeilen NAME=Wert. Gebraucht wird das Paket
@@ -63,6 +74,7 @@ def konfiguration():
     pfad = Path(os.environ.get("VAULT_PRUEFUNG_KONFIG", KONFIG)).expanduser()
     k = {"lage": VORGABEN["lage"], "fristen": VORGABEN["fristen"]}
     kal = {x: VORGABEN[x] for x in ("name", "erinnerung_tage", "zugang")}
+    kal["weitere"] = []
     if pfad.is_file():
         daten = tomllib.loads(pfad.read_text(encoding="utf-8"))
         k.update({x: daten[x] for x in ("lage", "fristen") if x in daten})
@@ -136,7 +148,7 @@ def fristen(lage_text, ueberschrift):
     return termine, ohne
 
 
-def ics(tag, ueberschrift, beschreibung, kennung, erinnerungen):
+def ics(tag, ueberschrift, beschreibung, kennung, erinnerungen, herkunft):
     def esc(s):
         return s.replace("\\", "\\\\").replace(";", "\\;").replace(",", "\\,").replace("\n", "\\n")
     jetzt = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%SZ")
@@ -144,7 +156,7 @@ def ics(tag, ueberschrift, beschreibung, kennung, erinnerungen):
               "BEGIN:VEVENT", f"UID:{kennung}", f"DTSTAMP:{jetzt}",
               f"DTSTART;VALUE=DATE:{tag:%Y%m%d}", f"DTEND;VALUE=DATE:{tag + timedelta(days=1):%Y%m%d}",
               f"SUMMARY:{esc(ueberschrift)}",
-              f"DESCRIPTION:{esc(beschreibung + chr(10) + chr(10) + 'Aus „Lage“, gepflegt von vault-fristen. Änderungen hier gehen beim nächsten Abgleich verloren.')}",
+              f"DESCRIPTION:{esc(beschreibung + chr(10) + chr(10) + f'Aus „{herkunft}“, gepflegt von vault-fristen. Änderungen hier gehen beim nächsten Abgleich verloren.')}",
               "TRANSP:TRANSPARENT"]
     for n in erinnerungen:
         minuten = int(n) * 24 * 60 - 9 * 60          # n Tage vorher um 9 Uhr
@@ -166,17 +178,15 @@ def main():
     vault = os.environ.get("OBSIDIAN_VAULT")
     if not vault:
         fehler("OBSIDIAN_VAULT ist nicht gesetzt")
-    lage = Path(vault).expanduser() / k["lage"]
-    if not lage.is_file():
-        fehler(f"Lage nicht gefunden: {lage}")
-    termine = []
-    gefunden, ohne = fristen(lage.read_text(encoding="utf-8"), k["fristen"])
-    for tag, ueb, voll, _ in gefunden:
-        # Die Kennung hängt am ganzen Inhalt des Termins: Ändert sich die Zeile in „Lage“
-        # oder eine Einstellung, wird der Termin ersetzt statt still veraltet stehenzubleiben.
-        roh = f"{tag}|{ueb}|{voll}|{k['erinnerung_tage']}"
-        termine.append((tag, ueb, voll, KENNUNG + hashlib.sha1(roh.encode("utf-8")).hexdigest()[:16]))
-    soll = {t[3]: t for t in termine}
+    vault = Path(vault).expanduser()
+
+    quellen = [{"notiz": k["lage"], "abschnitt": k["fristen"], "name": k["name"]}]
+    for w in k["weitere"]:
+        if not all(w.get(x) for x in ("notiz", "abschnitt", "name")):
+            fehler("jeder Eintrag unter [[fristen_kalender.weitere]] braucht notiz, abschnitt und name")
+        quellen.append(w)
+    if len({q["name"] for q in quellen}) < len(quellen):
+        fehler("zwei Quellen schreiben in denselben Kalender, bitte verschiedene Namen wählen")
 
     try:
         import caldav
@@ -185,40 +195,76 @@ def main():
     z = zugang(k["zugang"])
     with caldav.DAVClient(url=z["NC_URL"], username=z["NC_BENUTZER"], password=z["NC_APP_PASSWORT"]) as client:
         principal = client.principal()
-        kal = next((c for c in principal.calendars() if anzeigename(c) == k["name"]), None)
-        vorhanden = {}
-        if kal is not None:
-            for ereignis in kal.events():
-                uid = str(ereignis.icalendar_component.get("UID", ""))
-                if uid.startswith(KENNUNG):
-                    vorhanden[uid] = ereignis
-        neu = [soll[u] for u in soll if u not in vorhanden]
-        weg = [u for u in vorhanden if u not in soll]
+        kalender = principal.calendars()
+        offen = False
+        for i, q in enumerate(quellen):
+            if i:
+                print()
+            offen |= abgleich(q, vault, k["erinnerung_tage"], principal, kalender, schreiben, pflicht=(i == 0))
+        if offen and not schreiben:
+            print("\nNichts geändert. Abgleichen mit: vault-fristen --schreiben")
 
-        print(f"Kalender „{k['name']}“" + ("" if kal is not None else " (gibt es noch nicht)") +
-              f": {len(soll)} Fristen in „Lage“, {len(soll) - len(neu)} schon eingetragen")
-        for tag, ueb, _, _ in sorted(neu):
-            print(f"  neu:      {tag:%d.%m.%Y}  {ueb}")
-        for beginn, ueb in sorted((vorhanden[u].icalendar_component.decoded("DTSTART"),
-                                   str(vorhanden[u].icalendar_component.get("SUMMARY"))) for u in weg):
-            print(f"  entfällt: {beginn:%d.%m.%Y}  {ueb}")
-        for z_ in ohne:
-            print(f"  ohne Datum, nicht eingetragen: {z_}")
 
-        if not schreiben:
-            if neu or weg:
-                print("Nichts geändert. Abgleichen mit: vault-fristen --schreiben")
-            return
-        if kal is None:
-            kal = principal.make_calendar(name=k["name"])
-            print(f"Kalender „{k['name']}“ angelegt")
-        speichern = getattr(kal, "add_event", None) or kal.save_event
-        for tag, ueb, beschr, uid in neu:
-            speichern(ics(tag, ueb, beschr, uid, k["erinnerung_tage"]))
-        for u in weg:
-            vorhanden[u].delete()
-        print(f"Abgeglichen: {len(neu)} eingetragen, {len(weg)} gelöscht")
+def abgleich(q, vault, erinnerungen, principal, kalender, schreiben, pflicht):
+    """Gleicht eine Quelle mit ihrem Kalender ab. Liefert True, wenn etwas zu ändern wäre."""
+    if any(c in q["notiz"] for c in "*?["):
+        dateien = sorted(vault.glob(q["notiz"]))
+    else:
+        dateien = [vault / q["notiz"]] if (vault / q["notiz"]).is_file() else []
+    if not dateien:
+        if pflicht:
+            fehler(f"Notiz nicht gefunden: {vault / q['notiz']}")
+        print(f"Kalender „{q['name']}“: keine Notiz passt zu „{q['notiz']}“, Kalender bleibt unberührt")
+        return False
+    herkunft = ", ".join(d.stem for d in dateien)
+    termine, ohne, abschnitt_da = [], [], False
+    for d in dateien:
+        text = d.read_text(encoding="utf-8")
+        abschnitt_da |= any(z.startswith(q["abschnitt"]) for z in text.splitlines())
+        gefunden, o = fristen(text, q["abschnitt"])
+        ohne += o
+        for tag, ueb, voll, _ in gefunden:
+            # Die Kennung hängt am ganzen Inhalt des Termins: Ändert sich die Zeile in der Notiz
+            # oder eine Einstellung, wird der Termin ersetzt statt still veraltet stehenzubleiben.
+            roh = f"{tag}|{ueb}|{voll}|{erinnerungen}"
+            termine.append((tag, ueb, voll, KENNUNG + hashlib.sha1(roh.encode("utf-8")).hexdigest()[:16]))
+    if not abschnitt_da:
+        print(f"Kalender „{q['name']}“: Abschnitt „{q['abschnitt']}“ fehlt in {herkunft}, Kalender bleibt unberührt")
+        return False
+    soll = {t[3]: t for t in termine}
 
+    kal = next((c for c in kalender if anzeigename(c) == q["name"]), None)
+    vorhanden = {}
+    if kal is not None:
+        for ereignis in kal.events():
+            uid = str(ereignis.icalendar_component.get("UID", ""))
+            if uid.startswith(KENNUNG):
+                vorhanden[uid] = ereignis
+    neu = [soll[u] for u in soll if u not in vorhanden]
+    weg = [u for u in vorhanden if u not in soll]
+
+    print(f"Kalender „{q['name']}“" + ("" if kal is not None else " (gibt es noch nicht)") +
+          f": {len(soll)} Fristen in „{herkunft}“, {len(soll) - len(neu)} schon eingetragen")
+    for tag, ueb, _, _ in sorted(neu):
+        print(f"  neu:      {tag:%d.%m.%Y}  {ueb}")
+    for beginn, ueb in sorted((vorhanden[u].icalendar_component.decoded("DTSTART"),
+                               str(vorhanden[u].icalendar_component.get("SUMMARY"))) for u in weg):
+        print(f"  entfällt: {beginn:%d.%m.%Y}  {ueb}")
+    for z_ in ohne:
+        print(f"  ohne Datum, nicht eingetragen: {z_}")
+
+    if not schreiben:
+        return bool(neu or weg)
+    if kal is None:
+        kal = principal.make_calendar(name=q["name"])
+        print(f"Kalender „{q['name']}“ angelegt")
+    speichern = getattr(kal, "add_event", None) or kal.save_event
+    for tag, ueb, beschr, uid in neu:
+        speichern(ics(tag, ueb, beschr, uid, erinnerungen, herkunft))
+    for u in weg:
+        vorhanden[u].delete()
+    print(f"Abgeglichen: {len(neu)} eingetragen, {len(weg)} gelöscht")
+    return False
 
 if __name__ == "__main__":
     main()
