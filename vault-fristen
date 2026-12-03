@@ -1,0 +1,224 @@
+#!/usr/bin/env python3
+"""Fristen aus der Notiz „Lage“ als Termine in einen eigenen CalDAV-Kalender spiegeln.
+
+  vault-fristen                 zeigt, was sich ändern würde, ändert nichts
+  vault-fristen --schreiben     gleicht den Kalender ab
+
+Jede Zeile im Fristen-Abschnitt von „Lage“, die mit einem Datum beginnt, wird ein
+ganztägiger Termin mit Erinnerungen. Erkannt werden „- 15.12.2026: …“, „- bis
+01.02.2027: …“ und „- Anfang/Mitte/Ende Februar 2027: …“ (1., 15. oder letzter Tag
+des Monats). Zeilen ohne erkennbares Datum meldet das Programm.
+
+Der Kalender gehört dem Programm: Termine, die nicht mehr in „Lage“ stehen, löscht
+es, Änderungen von Hand gehen beim nächsten Abgleich verloren. Gibt es den Kalender
+noch nicht, legt --schreiben ihn an. Termine in anderen Kalendern fasst es nie an.
+
+Einstellungen in derselben TOML-Datei wie vault-pruefung (VAULT_PRUEFUNG_KONFIG oder
+~/.config/vault-assistenz/pruefung.toml): „lage“ und „fristen“ wie dort, dazu
+
+  [fristen_kalender]
+  name = "Fristen"                 # Anzeigename des Kalenders
+  erinnerung_tage = [7, 1]         # Erinnerungen, jeweils um 9 Uhr so viele Tage vorher
+  zugang = "~/.config/vault-assistenz/nextcloud.env"
+
+Die Zugangsdatei enthält NC_URL (CalDAV-Adresse, bei Nextcloud …/remote.php/dav),
+NC_BENUTZER und NC_APP_PASSWORT als Zeilen NAME=Wert. Gebraucht wird das Paket
+caldav, unter Debian und Ubuntu: sudo apt install python3-caldav
+
+Lizenz: GPL-3.0-or-later
+"""
+
+import calendar
+import hashlib
+import os
+import re
+import signal
+import sys
+import tomllib
+from datetime import date, datetime, timedelta, timezone
+from pathlib import Path
+
+KONFIG = Path.home() / ".config/vault-assistenz/pruefung.toml"
+VORGABEN = {
+    "lage": "Assistenz/Lage.md",
+    "fristen": "## Fristen",
+    "name": "Fristen",
+    "erinnerung_tage": [7, 1],
+    "zugang": "~/.config/vault-assistenz/nextcloud.env",
+}
+KENNUNG = "vault-fristen-"
+MONATE = {m: i for i, m in enumerate(
+    ["januar", "februar", "märz", "april", "mai", "juni", "juli", "august",
+     "september", "oktober", "november", "dezember"], 1)}
+GENAU = re.compile(r"^-\s+(?:bis\s+)?(\d{1,2})\.(\d{1,2})\.(\d{4}),?\s*(?:(\d{1,2}:\d{2})(?:\s*Uhr)?)?\s*:\s*(.+)$")
+UNGEFAEHR = re.compile(r"^-\s+(?:bis\s+)?(Anfang|Mitte|Ende)\s+([A-Za-zäÄ]+)\s+(\d{4}):\s*(.+)$")
+
+
+def fehler(text):
+    print(f"vault-fristen: {text}", file=sys.stderr)
+    sys.exit(1)
+
+
+def konfiguration():
+    pfad = Path(os.environ.get("VAULT_PRUEFUNG_KONFIG", KONFIG)).expanduser()
+    k = {"lage": VORGABEN["lage"], "fristen": VORGABEN["fristen"]}
+    kal = {x: VORGABEN[x] for x in ("name", "erinnerung_tage", "zugang")}
+    if pfad.is_file():
+        daten = tomllib.loads(pfad.read_text(encoding="utf-8"))
+        k.update({x: daten[x] for x in ("lage", "fristen") if x in daten})
+        kal.update(daten.get("fristen_kalender", {}))
+    k.update(kal)
+    return k
+
+
+def zugang(pfad):
+    p = Path(pfad).expanduser()
+    if not p.is_file():
+        fehler(f"Zugangsdatei fehlt: {p}")
+    werte = {}
+    for zeile in p.read_text(encoding="utf-8").splitlines():
+        m = re.match(r"\s*(?:export\s+)?([A-Z_]+)\s*=\s*(.*)$", zeile)
+        if m:
+            werte[m.group(1)] = m.group(2).strip().strip("'\"")
+    fehlt = [x for x in ("NC_URL", "NC_BENUTZER", "NC_APP_PASSWORT") if not werte.get(x)]
+    if fehlt:
+        fehler(f"in {p} fehlt: {', '.join(fehlt)}")
+    return werte
+
+
+def anzeigename(kal):
+    holen = getattr(kal, "get_display_name", None)
+    return holen() if holen else getattr(kal, "name", None)
+
+
+def bereinigt(text):
+    text = re.sub(r"\[\[([^\]|]*\|)?([^\]]*)\]\]", r"\2", text)
+    return text.replace("**", "").replace("`", "").strip()
+
+
+def titel(text):
+    satz = re.split(r"(?<=[.!?])\s", text)[0]
+    if len(satz) > 90:
+        satz = satz[:87].rsplit(" ", 1)[0] + " …"
+    return satz
+
+
+def fristen(lage_text, ueberschrift):
+    """Liefert (Termine, Zeilen ohne Datum). Termin: (Datum, Titel, Beschreibung, Kennung)."""
+    termine, ohne = [], []
+    im_abschnitt = False
+    for zeile in lage_text.splitlines():
+        if zeile.startswith("## "):
+            im_abschnitt = zeile.startswith(ueberschrift)
+            continue
+        if not im_abschnitt or not zeile.startswith("- "):
+            continue
+        tag, inhalt = None, zeile
+        m = GENAU.match(zeile)
+        if m:
+            try:
+                tag = date(int(m.group(3)), int(m.group(2)), int(m.group(1)))
+            except ValueError:
+                tag = None
+            rest = (m.group(4) + " " if m.group(4) else "") + m.group(5)
+        else:
+            m = UNGEFAEHR.match(zeile)
+            monat = MONATE.get(m.group(2).lower()) if m else None
+            if monat:
+                jahr = int(m.group(3))
+                t = {"Anfang": 1, "Mitte": 15, "Ende": calendar.monthrange(jahr, monat)[1]}[m.group(1)]
+                tag, rest = date(jahr, monat, t), m.group(4)
+        if tag is None:
+            ohne.append(zeile[2:110])
+            continue
+        voll, ueb = bereinigt(zeile[2:]), titel(bereinigt(rest))
+        termine.append((tag, ueb, voll, inhalt))
+    return termine, ohne
+
+
+def ics(tag, ueberschrift, beschreibung, kennung, erinnerungen):
+    def esc(s):
+        return s.replace("\\", "\\\\").replace(";", "\\;").replace(",", "\\,").replace("\n", "\\n")
+    jetzt = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%SZ")
+    zeilen = ["BEGIN:VCALENDAR", "VERSION:2.0", "PRODID:-//vault-assistenz//vault-fristen//DE",
+              "BEGIN:VEVENT", f"UID:{kennung}", f"DTSTAMP:{jetzt}",
+              f"DTSTART;VALUE=DATE:{tag:%Y%m%d}", f"DTEND;VALUE=DATE:{tag + timedelta(days=1):%Y%m%d}",
+              f"SUMMARY:{esc(ueberschrift)}",
+              f"DESCRIPTION:{esc(beschreibung + chr(10) + chr(10) + 'Aus „Lage“, gepflegt von vault-fristen. Änderungen hier gehen beim nächsten Abgleich verloren.')}",
+              "TRANSP:TRANSPARENT"]
+    for n in erinnerungen:
+        minuten = int(n) * 24 * 60 - 9 * 60          # n Tage vorher um 9 Uhr
+        ausloeser = f"-PT{minuten}M" if minuten > 0 else f"PT{-minuten}M"
+        zeilen += ["BEGIN:VALARM", "ACTION:DISPLAY", f"DESCRIPTION:{esc(ueberschrift)}",
+                   f"TRIGGER;RELATED=START:{ausloeser}", "END:VALARM"]
+    zeilen += ["END:VEVENT", "END:VCALENDAR"]
+    return "\r\n".join(zeilen) + "\r\n"
+
+
+def main():
+    signal.signal(signal.SIGPIPE, signal.SIG_DFL)
+    a = sys.argv[1:]
+    if any(x in ("-h", "--help", "hilfe") for x in a):
+        print(__doc__.strip())
+        return
+    schreiben = "--schreiben" in a
+    k = konfiguration()
+    vault = os.environ.get("OBSIDIAN_VAULT")
+    if not vault:
+        fehler("OBSIDIAN_VAULT ist nicht gesetzt")
+    lage = Path(vault).expanduser() / k["lage"]
+    if not lage.is_file():
+        fehler(f"Lage nicht gefunden: {lage}")
+    termine = []
+    gefunden, ohne = fristen(lage.read_text(encoding="utf-8"), k["fristen"])
+    for tag, ueb, voll, _ in gefunden:
+        # Die Kennung hängt am ganzen Inhalt des Termins: Ändert sich die Zeile in „Lage“
+        # oder eine Einstellung, wird der Termin ersetzt statt still veraltet stehenzubleiben.
+        roh = f"{tag}|{ueb}|{voll}|{k['erinnerung_tage']}"
+        termine.append((tag, ueb, voll, KENNUNG + hashlib.sha1(roh.encode("utf-8")).hexdigest()[:16]))
+    soll = {t[3]: t for t in termine}
+
+    try:
+        import caldav
+    except ImportError:
+        fehler("Paket caldav fehlt. Unter Debian und Ubuntu: sudo apt install python3-caldav")
+    z = zugang(k["zugang"])
+    with caldav.DAVClient(url=z["NC_URL"], username=z["NC_BENUTZER"], password=z["NC_APP_PASSWORT"]) as client:
+        principal = client.principal()
+        kal = next((c for c in principal.calendars() if anzeigename(c) == k["name"]), None)
+        vorhanden = {}
+        if kal is not None:
+            for ereignis in kal.events():
+                uid = str(ereignis.icalendar_component.get("UID", ""))
+                if uid.startswith(KENNUNG):
+                    vorhanden[uid] = ereignis
+        neu = [soll[u] for u in soll if u not in vorhanden]
+        weg = [u for u in vorhanden if u not in soll]
+
+        print(f"Kalender „{k['name']}“" + ("" if kal is not None else " (gibt es noch nicht)") +
+              f": {len(soll)} Fristen in „Lage“, {len(soll) - len(neu)} schon eingetragen")
+        for tag, ueb, _, _ in sorted(neu):
+            print(f"  neu:      {tag:%d.%m.%Y}  {ueb}")
+        for beginn, ueb in sorted((vorhanden[u].icalendar_component.decoded("DTSTART"),
+                                   str(vorhanden[u].icalendar_component.get("SUMMARY"))) for u in weg):
+            print(f"  entfällt: {beginn:%d.%m.%Y}  {ueb}")
+        for z_ in ohne:
+            print(f"  ohne Datum, nicht eingetragen: {z_}")
+
+        if not schreiben:
+            if neu or weg:
+                print("Nichts geändert. Abgleichen mit: vault-fristen --schreiben")
+            return
+        if kal is None:
+            kal = principal.make_calendar(name=k["name"])
+            print(f"Kalender „{k['name']}“ angelegt")
+        speichern = getattr(kal, "add_event", None) or kal.save_event
+        for tag, ueb, beschr, uid in neu:
+            speichern(ics(tag, ueb, beschr, uid, k["erinnerung_tage"]))
+        for u in weg:
+            vorhanden[u].delete()
+        print(f"Abgeglichen: {len(neu)} eingetragen, {len(weg)} gelöscht")
+
+
+if __name__ == "__main__":
+    main()

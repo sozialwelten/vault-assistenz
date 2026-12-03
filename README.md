@@ -1,6 +1,6 @@
 # Vaultassistenz
 
-Eine Arbeitsweise und drei kleine Werkzeuge für einen Markdown-Vault, an dem mehrere KI-Assistenzen mitarbeiten. Entstanden mit Obsidian. Die Werkzeuge lesen und schreiben aber nur Markdown-Dateien mit `[[Wikilinks]]` und hängen nicht an Obsidian.
+Eine Arbeitsweise und vier kleine Werkzeuge für einen Markdown-Vault, an dem mehrere KI-Assistenzen mitarbeiten. Entstanden mit Obsidian. Die Werkzeuge lesen und schreiben aber nur Markdown-Dateien mit `[[Wikilinks]]` und hängen nicht an Obsidian.
 
 *English summary at the end.*
 
@@ -80,19 +80,22 @@ Damit ein Befehl im Terminal eindeutig zu erkennen ist, beginnen die Befehle der
 | `notiz` | Notizen lesen, anlegen und ändern. `liste`, `karte` mit Stand und erstem Satz, `zeige` mit `--kopieren` in die Zwischenablage, `neu`, `ersetze` und `aendere` mit `-z` für die Zwischenablage und `--probe` für eine Prüfung ohne Schreiben. Erledigtes wandert in einen monatlichen Rückblick |
 | `vault-statistik` | Notizen, Wörter, Zeichen und Normseiten, für die letzten Tage, wann Notizen geändert wurden und wie viele Änderungen über `notiz` liefen. Führt je Rechner eine Zeitreihe in `~/.local/state/vault-statistik.csv` |
 | `vault-pruefung` | Bericht über den Vault, ändert nichts. Konfliktkopien, Verweise ohne Ziel oder auf fehlende Überschriften, abgelaufene Fristen in „Lage“, gleiche lange Zeilen, Beträge und Nummern in mehreren Notizen, fehlende oder alte Stand-Zeilen, YAML-Kopf, Überschrift am Anfang, fehlende Hashtags, unzulässige Zeichen und doppelte Dateinamen |
+| `vault-fristen` | Spiegelt die Fristen aus „Lage“ als ganztägige Termine mit Erinnerungen in einen eigenen CalDAV-Kalender, etwa in der Nextcloud. Zeigt ohne `--schreiben` nur, was sich ändern würde |
 
 Jedes Werkzeug erklärt seinen Aufruf mit `--help`.
 
 `vault-pruefung` liest eine TOML-Datei, standardmäßig `~/.config/vault-assistenz/pruefung.toml`, ein anderer Ort über `VAULT_PRUEFUNG_KONFIG`. Darin steht, welche Ordner eine Stand-Zeile brauchen, wo ihr Alter zählt, welche Ordner bei der Suche nach Redundanzen fehlen, etwa Lehrstoff mit Beispielzahlen, und welche Notizen ein Werkzeug erzeugt. Eine Vorlage liegt in `pruefung.beispiel.toml`. Ohne Datei braucht jede Notiz außer Übergaben eine Stand-Zeile.
 
+`vault-fristen` liest aus derselben Datei, wo „Lage“ liegt und unter welcher Überschrift die Fristen stehen. Eine Frist ist eine Zeile wie `- 15.12.2026: …`, `- bis 01.02.2027: …`, `- 20.01.2027, 09:00: …` oder `- Ende Februar 2027: …`, ungefähre Angaben landen auf dem 1., 15. oder letzten Tag des Monats. Jede Frist wird ein ganztägiger Termin, standardmäßig mit Erinnerungen sieben Tage und einen Tag vorher um 9 Uhr. Der Kalender gehört dem Werkzeug: Fällt eine Frist aus „Lage“ heraus, verschwindet ihr Termin, ändert sich die Zeile, wird er ersetzt. Zeilen ohne erkennbares Datum meldet es, statt sie still zu übergehen. Den Kalender legt es beim ersten Abgleich selbst an, Termine in anderen Kalendern fasst es nie an. Name, Erinnerungen und die Datei mit den Zugangsdaten stehen im Abschnitt `[fristen_kalender]`, siehe Vorlage. Telefon und Mailprogramm zeigen die Fristen dann wie jeden anderen Termin, auch wenn niemand in den Vault schaut.
+
 ## Einrichtung
 
-Gebraucht werden Python ab 3.11 und für die Zwischenablage `wl-clipboard` unter Wayland oder `xclip` beziehungsweise `xsel` unter X11.
+Gebraucht werden Python ab 3.11 und für die Zwischenablage `wl-clipboard` unter Wayland oder `xclip` beziehungsweise `xsel` unter X11. `vault-fristen` braucht außerdem die Bibliothek `caldav`, unter Debian und Ubuntu `sudo apt install python3-caldav`.
 
 ```sh
 git clone https://github.com/sozialwelten/vault-assistenz.git ~/Code/vault-assistenz
 mkdir -p ~/bin
-for w in notiz vault-statistik vault-pruefung; do ln -sfn ~/Code/vault-assistenz/$w ~/bin/$w; done
+for w in notiz vault-statistik vault-pruefung vault-fristen; do ln -sfn ~/Code/vault-assistenz/$w ~/bin/$w; done
 echo 'export OBSIDIAN_VAULT=~/Pfad/zum/Vault' >> ~/.bashrc
 ```
 
@@ -104,8 +107,8 @@ GPL-3.0-or-later, Lizenztext in `LICENSE`.
 
 ## English summary
 
-Vaultassistenz describes a way of working with several AI chat assistants on one shared Markdown vault, and ships three small command line tools for it. The assistants do not touch the files themselves. They hand out ready-made terminal commands that a human runs, so every change stays visible and reviewable.
+Vaultassistenz describes a way of working with several AI chat assistants on one shared Markdown vault, and ships four small command line tools for it. The assistants do not touch the files themselves. They hand out ready-made terminal commands that a human runs, so every change stays visible and reviewable.
 
 The method rests on a few conventions: one entry note that a new assistant receives, a short shared status note, living documents that start with a `Stand:` (as-of) date and are replaced as a whole, dated handover snapshots that are never overwritten, one place per piece of information with links instead of copies, a dedicated note for every process with an outside party, and a section in the status note where an assistant leaves findings for other assistants. Finished items leave the status note entirely, but `notiz` records them with a date in a monthly review note, so progress is not lost.
 
-`notiz` reads, creates and edits notes. New text comes from the clipboard, because pasting multi-line text from a chat into a terminal breaks quoting. Edits are search-and-replace blocks that must match exactly once, are checked before writing and are backed up. `vault-statistik` counts notes, words and pages over time. `vault-pruefung` reports broken links, outdated status lines, expired deadlines and duplicated amounts, numbers and sentences across notes, configured through a TOML file. The documentation is in German.
+`notiz` reads, creates and edits notes. New text comes from the clipboard, because pasting multi-line text from a chat into a terminal breaks quoting. Edits are search-and-replace blocks that must match exactly once, are checked before writing and are backed up. `vault-statistik` counts notes, words and pages over time. `vault-pruefung` reports broken links, outdated status lines, expired deadlines and duplicated amounts, numbers and sentences across notes, configured through a TOML file. `vault-fristen` mirrors the dated deadlines of the status note into a dedicated CalDAV calendar with reminders, so they show up on phones and in mail clients. The documentation is in German.

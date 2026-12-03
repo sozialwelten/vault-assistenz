@@ -19,3 +19,10 @@ uebergaben = ["Assistenz/Übergabe"]
 # Die gemeinsame Lage-Notiz und die Überschrift, unter der ihre Fristen stehen.
 lage = "Assistenz/Lage.md"
 fristen = "## Fristen"
+
+# Für vault-fristen: Kalender, Erinnerungen (Tage vorher, jeweils 9 Uhr) und Zugangsdaten.
+# Die Datei enthält NC_URL (bei Nextcloud …/remote.php/dav), NC_BENUTZER und NC_APP_PASSWORT.
+[fristen_kalender]
+name = "Fristen"
+erinnerung_tage = [7, 1]
+zugang = "~/.config/vault-assistenz/nextcloud.env"
