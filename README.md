@@ -81,6 +81,7 @@ Damit ein Befehl im Terminal eindeutig zu erkennen ist, beginnen die Befehle der
 | `vault-statistik` | Notizen, Wörter, Zeichen und Normseiten, für die letzten Tage, wann Notizen geändert wurden und wie viele Änderungen über `notiz` liefen. Führt je Rechner eine Zeitreihe in `~/.local/state/vault-statistik.csv` |
 | `vault-pruefung` | Bericht über den Vault, ändert nichts. Konfliktkopien, Verweise ohne Ziel oder auf fehlende Überschriften, abgelaufene Fristen in „Lage“, gleiche lange Zeilen, Beträge und Nummern in mehreren Notizen, fehlende oder alte Stand-Zeilen, YAML-Kopf, Überschrift am Anfang, fehlende Hashtags, unzulässige Zeichen und doppelte Dateinamen |
 | `vault-fristen` | Spiegelt die Fristen aus „Lage“ und auf Wunsch aus weiteren Notizen als ganztägige Termine mit Erinnerungen in eigene CalDAV-Kalender, etwa in der Nextcloud. Zeigt ohne `--schreiben` nur, was sich ändern würde |
+| `zettel-posten` | Postet Zettel für einen Mastodon-Zettelkasten mit dem Konsolenclient `toot`, je Zettel ein eigener Tröt, immer nur für Follower sichtbar und ohne Thread, mit bis zu vier Bildern samt Beschreibung. Zeigt ohne `--senden` nur, was es posten würde |
 
 Jedes Werkzeug erklärt seinen Aufruf mit `--help`.
 
@@ -88,14 +89,16 @@ Jedes Werkzeug erklärt seinen Aufruf mit `--help`.
 
 `vault-fristen` liest aus derselben Datei, wo „Lage“ liegt und unter welcher Überschrift die Fristen stehen. Eine Frist ist eine Zeile wie `- 15.12.2026: …`, `- bis 01.02.2027: …`, `- 20.01.2027, 09:00: …` oder `- Ende Februar 2027: …`, ungefähre Angaben landen auf dem 1., 15. oder letzten Tag des Monats. Jede Frist wird ein ganztägiger Termin, standardmäßig mit Erinnerungen sieben Tage und einen Tag vorher um 9 Uhr. Der Kalender gehört dem Werkzeug: Fällt eine Frist aus „Lage“ heraus, verschwindet ihr Termin, ändert sich die Zeile, wird er ersetzt. Zeilen ohne erkennbares Datum meldet es, statt sie still zu übergehen. Den Kalender legt es beim ersten Abgleich selbst an, Termine in anderen Kalendern fasst es nie an. Name, Erinnerungen und die Datei mit den Zugangsdaten stehen im Abschnitt `[fristen_kalender]`, siehe Vorlage. Unter `[[fristen_kalender.weitere]]` lassen sich weitere Notizen mit je einem eigenen Kalender anschließen, etwa die Einreichungsfristen aus einer Konferenzliste in einen Kalender „Calls“. Der Notizpfad darf Platzhalter enthalten, `Hackerkultur/Konferenzen *.md` erfasst dann jeden Jahrgang. Findet sich keine passende Notiz oder fehlt der Abschnitt, bleibt der Kalender unberührt, damit ein umbenannter Ordner nicht alle Termine löscht. Telefon und Mailprogramm zeigen die Fristen dann wie jeden anderen Termin, auch wenn niemand in den Vault schaut.
 
+`zettel-posten KONTO PFAD` nimmt eine Textdatei als einzelnen Zettel oder einen Ordner. Ein Zettelordner enthält `text.txt`, bis zu vier Bilder (png, jpg, gif, webp) und je Bild eine gleichnamige Textdatei mit der Beschreibung, etwa `bild1.png` und `bild1.txt`. Ein Ordner ohne `text.txt`, aber mit Unterordnern, ist eine Reihe: Die Unterordner gehen in Namensreihenfolge als einzelne Tröts hinaus, zusammengehalten nur durch gemeinsame Hashtags, nicht durch einen Thread. Vor dem Posten prüft das Werkzeug alle Zettel, höchstens 500 Zeichen, wobei jede Adresse wie bei Mastodon 23 Zeichen zählt, höchstens vier Bilder und zu jedem Bild eine Beschreibung mit höchstens 1500 Zeichen. Ein einziger Fehler verhindert den ganzen Lauf. KONTO ist ein mit `toot login` angemeldeter Account, ohne Angabe der Instanz gilt `ifwo.eu`, ein anderer Standard über `ZETTEL_INSTANZ`. Der Account wird bei jedem Tröt mit `--using` gesetzt, der gerade aktive Account in `toot` spielt keine Rolle. Öffentliche Accounts stehen in einer Sperrliste im Kopf des Skripts und werden abgewiesen. Jeder gepostete Zettel bekommt eine Datei `.gepostet` mit der Adresse des Tröts und wird danach übersprungen, `--erneut` hebt das auf. Jeder Tröt landet außerdem in `~/.local/state/zettel-posten/protokoll.tsv`.
+
 ## Einrichtung
 
-Gebraucht werden Python ab 3.11 und für die Zwischenablage `wl-clipboard` unter Wayland oder `xclip` beziehungsweise `xsel` unter X11. `vault-fristen` braucht außerdem die Bibliothek `caldav`, unter Debian und Ubuntu `sudo apt install python3-caldav`.
+Gebraucht werden Python ab 3.11 und für die Zwischenablage `wl-clipboard` unter Wayland oder `xclip` beziehungsweise `xsel` unter X11. `vault-fristen` braucht außerdem die Bibliothek `caldav`, unter Debian und Ubuntu `sudo apt install python3-caldav`. `zettel-posten` braucht den Mastodon-Client `toot` in einer Fassung, die `--description` für Bildbeschreibungen kennt (ab 0.36, sonst `pipx install toot`). Jeder Account, der Zettel posten soll, wird einmal mit `toot login` angemeldet.
 
 ```sh
 git clone https://github.com/sozialwelten/vault-assistenz.git ~/Code/vault-assistenz
 mkdir -p ~/bin
-for w in notiz vault-statistik vault-pruefung vault-fristen; do ln -sfn ~/Code/vault-assistenz/$w ~/bin/$w; done
+for w in notiz vault-statistik vault-pruefung vault-fristen zettel-posten; do ln -sfn ~/Code/vault-assistenz/$w ~/bin/$w; done
 echo 'export OBSIDIAN_VAULT=~/Pfad/zum/Vault' >> ~/.bashrc
 ```
 

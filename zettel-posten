@@ -1,0 +1,143 @@
+#!/usr/bin/env python3
+"""zettel-posten: Zettel für den Mastodon-Zettelkasten mit toot posten.
+
+Jeder Zettel wird ein eigener Tröt, immer nur für Follower sichtbar, ohne Thread.
+Ohne --senden ist jeder Aufruf ein Probelauf.
+
+Aufruf:
+  zettel-posten KONTO PFAD [PFAD ...] [--senden] [--erneut]
+
+KONTO ist der Name eines mit `toot login` angemeldeten Accounts, etwa analytics
+oder analytics@ifwo.eu. Gesperrt sind die öffentlichen Accounts sozialwelten, funkmast und vibecheck.
+
+PFAD ist entweder eine Textdatei (ein Zettel ohne Bilder) oder ein Ordner.
+Ein Ordner mit text.txt ist ein Zettel. Bilder darin (png, jpg, jpeg, gif, webp)
+werden in Namensreihenfolge angehängt, höchstens vier. Die Beschreibung eines
+Bildes steht in einer Textdatei mit demselben Namen, etwa bild1.png und bild1.txt.
+Ein Ordner ohne text.txt, aber mit Unterordnern, ist eine Reihe: Jeder Unterordner
+wird in Namensreihenfolge als eigener Zettel gepostet.
+
+Gepostete Zettel bekommen eine Datei .gepostet mit der Adresse des Tröts und
+werden beim nächsten Lauf übersprungen, außer mit --erneut.
+"""
+import os
+import re
+import subprocess
+import sys
+import time
+from datetime import datetime
+from pathlib import Path
+
+INSTANZ = os.environ.get("ZETTEL_INSTANZ", "ifwo.eu")
+GESPERRT = {"sozialwelten", "funkmast", "vibecheck"}
+GRENZE = 500
+BESCHREIBUNG = 1500
+BILDER = {".png", ".jpg", ".jpeg", ".gif", ".webp"}
+PROTOKOLL = Path(os.environ.get("XDG_STATE_HOME", Path.home() / ".local" / "state")) / "zettel-posten" / "protokoll.tsv"
+URL = re.compile(r"https?://\S+")
+
+
+def zeichen(text):
+    """Zeichen wie Mastodon: jede Adresse zählt 23."""
+    return len(URL.sub("x" * 23, text))
+
+
+def zettel_aus(pfad):
+    pfad = Path(pfad).expanduser()
+    if pfad.is_file():
+        return [{"pfad": pfad, "text": pfad.read_text(encoding="utf-8").strip(), "bilder": []}]
+    if not pfad.is_dir():
+        sys.exit(f"Nicht gefunden: {pfad}")
+    textdatei = pfad / "text.txt"
+    if not textdatei.exists():
+        unter = sorted(p for p in pfad.iterdir() if p.is_dir())
+        if not unter:
+            sys.exit(f"{pfad} enthält weder text.txt noch Unterordner mit Zetteln.")
+        return [z for u in unter for z in zettel_aus(u)]
+    bilder = []
+    for b in sorted(p for p in pfad.iterdir() if p.suffix.lower() in BILDER):
+        beschr = b.with_suffix(".txt")
+        bilder.append((b, beschr.read_text(encoding="utf-8").strip() if beschr.exists() else ""))
+    return [{"pfad": pfad, "text": textdatei.read_text(encoding="utf-8").strip(), "bilder": bilder}]
+
+
+def pruefen(z):
+    fehler = []
+    n = zeichen(z["text"])
+    if not z["text"]:
+        fehler.append("kein Text")
+    if n > GRENZE:
+        fehler.append(f"{n} Zeichen, erlaubt sind {GRENZE}")
+    if len(z["bilder"]) > 4:
+        fehler.append(f"{len(z['bilder'])} Bilder, erlaubt sind 4")
+    for b, d in z["bilder"]:
+        if not d:
+            fehler.append(f"keine Beschreibung zu {b.name}")
+        elif len(d) > BESCHREIBUNG:
+            fehler.append(f"Beschreibung zu {b.name} hat {len(d)} Zeichen, erlaubt sind {BESCHREIBUNG}")
+    return n, fehler
+
+
+def toot_pruefen():
+    try:
+        hilfe = subprocess.run(["toot", "post", "--help"], capture_output=True, text=True).stdout
+    except FileNotFoundError:
+        sys.exit("toot ist nicht installiert: pipx install toot")
+    if "--description" not in hilfe:
+        sys.exit("Diese toot-Fassung kennt --description nicht. Neuere Fassung: pipx install toot "
+                 "(und ~/.local/bin vor /usr/bin in PATH)")
+
+
+def main():
+    args = [a for a in sys.argv[1:] if not a.startswith("--")]
+    schalter = {a for a in sys.argv[1:] if a.startswith("--")}
+    if "--hilfe" in schalter or "--help" in schalter or len(args) < 2:
+        print(__doc__)
+        sys.exit(0 if args else 1)
+    konto, pfade = args[0].lstrip("@"), args[1:]
+    if konto.split("@")[0].lower() in GESPERRT:
+        sys.exit(f"Der Account {konto} ist für zettel-posten gesperrt.")
+    if "@" not in konto:
+        konto = f"{konto}@{INSTANZ}"
+    senden, erneut = "--senden" in schalter, "--erneut" in schalter
+    zettel = [z for p in pfade for z in zettel_aus(p)]
+    probleme = 0
+    for nr, z in enumerate(zettel, 1):
+        n, fehler = pruefen(z)
+        erledigt = (z["pfad"] / ".gepostet") if z["pfad"].is_dir() else z["pfad"].with_suffix(".gepostet")
+        z["erledigt"] = erledigt
+        status = "schon gepostet" if erledigt.exists() and not erneut else ("FEHLER" if fehler else "bereit")
+        probleme += bool(fehler)
+        print(f"{nr:3}  {z['pfad'].name}  {n} Zeichen, {len(z['bilder'])} Bilder  {status}")
+        print(f"     {z['text'].splitlines()[0][:90] if z['text'] else ''}")
+        for f in fehler:
+            print(f"     ! {f}")
+    if probleme:
+        sys.exit(f"{probleme} Zettel mit Fehlern, nichts gepostet.")
+    if not senden:
+        print(f"\nProbelauf für {konto}, nichts gepostet. Zum Posten mit --senden aufrufen.")
+        return
+    toot_pruefen()
+    PROTOKOLL.parent.mkdir(parents=True, exist_ok=True)
+    gepostet = 0
+    for z in zettel:
+        if z["erledigt"].exists() and not erneut:
+            continue
+        befehl = ["toot", "post", "--using", konto, "--visibility", "private"]
+        for b, d in z["bilder"]:
+            befehl += ["--media", str(b), "--description", d]
+        r = subprocess.run(befehl, input=z["text"], capture_output=True, text=True)
+        if r.returncode != 0:
+            sys.exit(f"Fehler bei {z['pfad']}: {r.stderr.strip() or r.stdout.strip()}\n{gepostet} Zettel gepostet, Rest nicht.")
+        adresse = next(iter(URL.findall(r.stdout)), r.stdout.strip())
+        z["erledigt"].write_text(adresse + "\n", encoding="utf-8")
+        with open(PROTOKOLL, "a", encoding="utf-8") as p:
+            p.write(f"{datetime.now():%Y-%m-%d %H:%M}\t{konto}\t{z['pfad']}\t{adresse}\n")
+        gepostet += 1
+        print(f"gepostet: {z['pfad'].name}  {adresse}")
+        time.sleep(3)
+    print(f"\n{gepostet} Zettel gepostet als {konto}, nur für Follower. Protokoll: {PROTOKOLL}")
+
+
+if __name__ == "__main__":
+    main()
