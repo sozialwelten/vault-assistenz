@@ -373,10 +373,20 @@ def ersetze(v, name, z=False, probe=False):
 def aendere(v, name, z=False, probe=False):
     p = finden(v, name)
     roh = eingabe(z)
+    unbekannt = sorted({m for m in re.findall(r"^@@@[ \t]*(\S*)", roh, re.M)
+                        if m not in ("alt", "neu", "erledigt", "vermerk", "ende")})
+    if unbekannt:
+        fehler("unbekannte Zeile " + ", ".join(f"„@@@ {m}“" for m in unbekannt)
+               + ". Erlaubt sind @@@ alt, neu, erledigt, vermerk und ende, nichts geändert")
     bloecke = BLOCK.findall(roh)
     if not bloecke:
         fehler("keine Blöcke gefunden. Form: @@@ alt / Text / @@@ neu / Text / @@@ ende oder "
                "@@@ erledigt / Text / @@@ vermerk / Text / @@@ ende, je auf eigener Zeile")
+    anfaenge = len(re.findall(r"^@@@ (?:alt|erledigt)[ \t]*$", roh, re.M))
+    enden = len(re.findall(r"^@@@ ende[ \t]*$", roh, re.M))
+    if anfaenge != len(bloecke) or enden != len(bloecke):
+        fehler(f"{anfaenge} Blockanfänge und {enden} Zeilen „@@@ ende“, aber {len(bloecke)} "
+               "vollständige Blöcke. Vermutlich ist ein Block unvollständig, nichts geändert")
     jetzt = datetime.now()
     vorher = p.read_text(encoding="utf-8")
     text = vorher
