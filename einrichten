@@ -1,0 +1,37 @@
+#!/bin/sh
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Setzt für alle ausführbaren Werkzeuge in diesem Ordner einen Verweis in ~/bin.
+# Echte Dateien gleichen Namens in ~/bin werden nicht überschrieben.
+# Verlinkt die Manpages aus man/ nach ~/.local/share/man.
+# Gleich aufgebaut wie einrichten im Repo werkzeuge. Nach einem git pull mit neuen
+# Werkzeugen oder Manpages erneut ausführen, bestehende Verweise bleiben, wie sie sind.
+cd "$(dirname "$0")" || exit 1
+mkdir -p "$HOME/bin"
+for f in *; do
+    [ -f "$f" ] && [ -x "$f" ] || continue
+    [ "$f" = einrichten ] && continue
+    ziel="$HOME/bin/$f"
+    if [ -L "$ziel" ] || [ ! -e "$ziel" ]; then
+        if [ "$(readlink "$ziel")" != "$PWD/$f" ]; then
+            ln -sfn "$PWD/$f" "$ziel"
+            echo "Verknüpft: $f"
+        fi
+    else
+        echo "Übersprungen, in ~/bin liegt schon eine echte Datei: $f"
+    fi
+done
+
+# Manpages: man/NAME.N wird als Verweis nach ~/.local/share/man/manN gelegt,
+# der Abschnitt N kommt aus der Endung. Änderungen im Repo gelten sofort.
+if [ -d man ]; then
+    for m in man/*.[1-9]; do
+        [ -f "$m" ] || continue
+        abschnitt="${m##*.}"
+        mkdir -p "$HOME/.local/share/man/man$abschnitt"
+        ziel="$HOME/.local/share/man/man$abschnitt/$(basename "$m")"
+        if [ "$(readlink "$ziel")" != "$PWD/$m" ]; then
+            ln -sfn "$PWD/$m" "$ziel"
+            echo "Manpage verknüpft: $m"
+        fi
+    done
+fi
