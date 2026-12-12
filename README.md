@@ -1,6 +1,6 @@
 # Vaultassistenz
 
-Eine Arbeitsweise und vier kleine Werkzeuge für einen Markdown-Vault, an dem mehrere KI-Assistenzen mitarbeiten. Entstanden mit Obsidian. Die Werkzeuge lesen und schreiben aber nur Markdown-Dateien mit `[[Wikilinks]]` und hängen nicht an Obsidian.
+Eine Arbeitsweise und kleine Werkzeuge für einen Markdown-Vault, an dem mehrere KI-Assistenzen mitarbeiten, dazu zwei Werkzeuge für einen Zettelkasten auf Mastodon. Entstanden mit Obsidian. Die Werkzeuge lesen und schreiben aber nur Markdown-Dateien mit `[[Wikilinks]]` und hängen nicht an Obsidian.
 
 *English summary at the end.*
 
@@ -77,13 +77,14 @@ Damit ein Befehl im Terminal eindeutig zu erkennen ist, beginnen die Befehle der
 
 | Werkzeug | Zweck |
 |---|---|
-| `notiz` | Notizen lesen, anlegen und ändern. `liste`, `karte` mit Stand und erstem Satz, `zeige` mit `--kopieren` in die Zwischenablage, `neu`, `ersetze` und `aendere` mit `-z` für die Zwischenablage und `--probe` für eine Prüfung ohne Schreiben. Erledigtes wandert in einen monatlichen Rückblick |
-| `vault-statistik` | Notizen, Wörter, Zeichen und Normseiten, für die letzten Tage, wann Notizen geändert wurden und wie viele Änderungen über `notiz` liefen. Führt je Rechner eine Zeitreihe in `~/.local/state/vault-statistik.csv` |
-| `vault-pruefung` | Bericht über den Vault, ändert nichts. Konfliktkopien, Verweise ohne Ziel oder auf fehlende Überschriften, abgelaufene Fristen in „Lage“, gleiche lange Zeilen, Beträge und Nummern in mehreren Notizen, fehlende oder alte Stand-Zeilen, YAML-Kopf, Überschrift am Anfang, fehlende Hashtags, unzulässige Zeichen und doppelte Dateinamen |
-| `vault-fristen` | Spiegelt die Fristen aus „Lage“ und auf Wunsch aus weiteren Notizen als ganztägige Termine mit Erinnerungen in eigene CalDAV-Kalender, etwa in der Nextcloud. Zeigt ohne `--schreiben` nur, was sich ändern würde |
-| `zettel-posten` | Postet Zettel für einen Mastodon-Zettelkasten mit dem Konsolenclient `toot`, je Zettel ein eigener Tröt, immer nur für Follower sichtbar und ohne Thread, mit bis zu vier Bildern samt Beschreibung. Zeigt ohne `--senden` nur, was es posten würde |
+| `notiz` | Notizen lesen, anlegen und ändern. `liste`, `karte` mit Stand und erstem Satz, `zeige` mit `--kopieren` in die Zwischenablage, `neu`, `ersetze` und `aendere` mit `-z` für die Zwischenablage und `--probe` für eine Prüfung ohne Schreiben. Erledigtes wandert in einen monatlichen Rückblick. Ausführlich in `man notiz` |
+| `vault-statistik` | Notizen, Wörter, Zeichen und Normseiten, für die letzten Tage, wann Notizen geändert wurden und wie viele Änderungen über `notiz` liefen. Führt je Rechner eine Zeitreihe in `~/.local/state/vault-statistik.csv`. Ausführlich in `man vault-statistik` |
+| `vault-pruefung` | Bericht über den Vault, ändert nichts. Konfliktkopien, Verweise ohne Ziel oder auf fehlende Überschriften, abgelaufene Fristen in „Lage“, gleiche lange Zeilen, Beträge und Nummern in mehreren Notizen, fehlende oder alte Stand-Zeilen, YAML-Kopf, Überschrift am Anfang, fehlende Hashtags, unzulässige Zeichen und doppelte Dateinamen. Ausführlich in `man vault-pruefung` |
+| `vault-fristen` | Spiegelt die Fristen aus „Lage“ und auf Wunsch aus weiteren Notizen als ganztägige Termine mit Erinnerungen in eigene CalDAV-Kalender, etwa in der Nextcloud. Zeigt ohne `--schreiben` nur, was sich ändern würde. Ausführlich in `man vault-fristen` |
+| `zettel-posten` | Postet Zettel für einen Mastodon-Zettelkasten mit dem Konsolenclient `toot`, je Zettel ein eigener Tröt, immer nur für Follower sichtbar und ohne Thread, mit bis zu vier Bildern samt Beschreibung. Zeigt ohne `--senden` nur, was es posten würde. Ausführlich in `man zettel-posten` |
+| `zettelbild` | Setzt die Bildanhänge eines Zettels mit XeLaTeX in einheitlicher Form, je Seite ein Bild mit Alt-Text, und legt sie so ab, wie `zettel-posten` sie erwartet. Sechs Konten mit eigener Farbe, dunkle Fassung als Vorgabe. Ausführlich in `man zettelbild` |
 
-Jedes Werkzeug erklärt seinen Aufruf mit `--help`.
+Jedes Werkzeug erklärt seinen Aufruf mit `--help`. Alle Befehle, Optionen, Dateien und Umgebungsvariablen stehen in den Manpages unter `man/`, die `einrichten` verlinkt.
 
 `vault-pruefung` liest eine TOML-Datei, standardmäßig `~/.config/vault-assistenz/pruefung.toml`, ein anderer Ort über `VAULT_PRUEFUNG_KONFIG`. Darin steht, welche Ordner eine Stand-Zeile brauchen, wo ihr Alter zählt, welche Ordner bei der Suche nach Redundanzen fehlen, etwa Lehrstoff mit Beispielzahlen, und welche Notizen ein Werkzeug erzeugt. Eine Vorlage liegt in `pruefung.beispiel.toml`. Ohne Datei braucht jede Notiz außer Übergaben eine Stand-Zeile.
 
@@ -91,18 +92,20 @@ Jedes Werkzeug erklärt seinen Aufruf mit `--help`.
 
 `zettel-posten KONTO PFAD` nimmt eine Textdatei als einzelnen Zettel oder einen Ordner. Ein Zettelordner enthält `text.txt`, bis zu vier Bilder (png, jpg, gif, webp) und je Bild eine gleichnamige Textdatei mit der Beschreibung, etwa `bild1.png` und `bild1.txt`. Ein Ordner ohne `text.txt`, aber mit Unterordnern, ist eine Reihe: Die Unterordner gehen in Namensreihenfolge als einzelne Tröts hinaus, zusammengehalten nur durch gemeinsame Hashtags, nicht durch einen Thread. Vor dem Posten prüft das Werkzeug alle Zettel, höchstens 500 Zeichen, wobei jede Adresse wie bei Mastodon 23 Zeichen zählt, höchstens vier Bilder und zu jedem Bild eine Beschreibung mit höchstens 1500 Zeichen. Ein einziger Fehler verhindert den ganzen Lauf. KONTO ist ein mit `toot login` angemeldeter Account, ohne Angabe der Instanz gilt `ifwo.eu`, ein anderer Standard über `ZETTEL_INSTANZ`. Der Account wird bei jedem Tröt mit `--using` gesetzt, der gerade aktive Account in `toot` spielt keine Rolle. Öffentliche Accounts stehen in einer Sperrliste im Kopf des Skripts und werden abgewiesen. Jeder gepostete Zettel bekommt eine Datei `.gepostet` mit der Adresse des Tröts und wird danach übersprungen, `--erneut` hebt das auf. Jeder Tröt landet außerdem in `~/.local/state/zettel-posten/protokoll.tsv`.
 
+`zettelbild` baut die Bilder für solche Zettel, wenn ein Tröt mehr tragen soll als 500 Zeichen: eine Übersicht, eine Tabelle, eine Prüfliste, Inhalte mit der Dichte einer Buchseite. `zettelbild neu KONTO TITEL` legt unter `ZETTELBILD_ABLAGE` einen Ordner `Kontoordner/JJJJ-MM-TT Titel/` mit einer vorbereiteten `zettel.tex` und einer leeren `text.txt` an. In `zettel.tex` steht der Inhalt der Bilder als LaTeX, mit Befehlen wie `\titel`, `\abschnitt`, `\quelle` und Umgebungen für Listen und Merkkästen. Je Seite gehört ein `\alttext{…}` dazu, der den Inhalt der Seite in Worten wiedergibt. `zettelbild bau ORDNER` setzt die Quelle mit XeLaTeX, prüft höchstens vier Seiten und je Seite einen Alt-Text mit höchstens 1500 Zeichen und schreibt erst dann `bild1.png` mit `bild1.txt` und so weiter in den Ordner. Danach postet `zettel-posten` den Ordner wie jeden anderen Zettel. Kopfzeile, Farbe und Handle hängen am Konto, die Konten stehen in `zettelbild.sty` und im Skript. Grafiken, etwa SVG, liegen im Unterordner `grafik/`, damit `zettel-posten` sie nicht mit anhängt. Zwei Beispiele liegen unter `muster/`.
+
 ## Einrichtung
 
-Gebraucht werden Python ab 3.11 und für die Zwischenablage `wl-clipboard` unter Wayland oder `xclip` beziehungsweise `xsel` unter X11. `vault-fristen` braucht außerdem die Bibliothek `caldav`, unter Debian und Ubuntu `sudo apt install python3-caldav`. `zettel-posten` braucht den Mastodon-Client `toot` in einer Fassung, die `--description` für Bildbeschreibungen kennt (ab 0.36, sonst `pipx install toot`). Jeder Account, der Zettel posten soll, wird einmal mit `toot login` angemeldet.
+Gebraucht werden Python ab 3.11 und für die Zwischenablage `wl-clipboard` unter Wayland oder `xclip` beziehungsweise `xsel` unter X11. `vault-fristen` braucht außerdem die Bibliothek `caldav`, unter Debian und Ubuntu `sudo apt install python3-caldav`. `zettel-posten` braucht den Mastodon-Client `toot` in einer Fassung, die `--description` für Bildbeschreibungen kennt (ab 0.36, sonst `pipx install toot`). Jeder Account, der Zettel posten soll, wird einmal mit `toot login` angemeldet. `zettelbild` braucht XeLaTeX mit einigen Paketen, die Schrift Latin Modern und die Poppler-Werkzeuge, für SVG-Grafiken `rsvg-convert`: `sudo apt install texlive-xetex texlive-latex-recommended texlive-latex-extra fonts-lmodern poppler-utils librsvg2-bin`.
 
 ```sh
 git clone https://github.com/sozialwelten/vault-assistenz.git ~/Code/vault-assistenz
-mkdir -p ~/bin
-for w in notiz vault-statistik vault-pruefung vault-fristen zettel-posten; do ln -sfn ~/Code/vault-assistenz/$w ~/bin/$w; done
+~/Code/vault-assistenz/einrichten
 echo 'export OBSIDIAN_VAULT=~/Pfad/zum/Vault' >> ~/.bashrc
+echo 'export ZETTELBILD_ABLAGE=~/Pfad/zu/den/Zetteln' >> ~/.bashrc
 ```
 
-`~/bin` muss im Suchpfad liegen, unter Debian und Ubuntu geschieht das beim nächsten Anmelden von selbst, sobald der Ordner existiert. Bei mehreren Rechnern gehört die Konfiguration von `vault-pruefung` am besten in einen synchronisierten Ordner, auf den `VAULT_PRUEFUNG_KONFIG` auf allen Rechnern zeigt.
+`einrichten` setzt für jedes Werkzeug einen Verweis in `~/bin` und für jede Manpage einen in `~/.local/share/man/man1`. Echte Dateien gleichen Namens in `~/bin` überschreibt es nicht. Nach einem `git pull` mit neuen Werkzeugen oder Manpages genügt ein erneuter Aufruf, Änderungen an vorhandenen gelten über die Verweise sofort. `~/bin` muss im Suchpfad liegen, unter Debian und Ubuntu geschieht das beim nächsten Anmelden von selbst, sobald der Ordner existiert. Ob `man` den Ordner der Manpages kennt, zeigt `manpath`. Bei mehreren Rechnern gehört die Konfiguration von `vault-pruefung` am besten in einen synchronisierten Ordner, auf den `VAULT_PRUEFUNG_KONFIG` auf allen Rechnern zeigt.
 
 ## Lizenz
 
@@ -110,8 +113,8 @@ GPL-3.0-or-later, Lizenztext in `LICENSE`.
 
 ## English summary
 
-Vaultassistenz describes a way of working with several AI chat assistants on one shared Markdown vault, and ships four small command line tools for it. The assistants do not touch the files themselves. They hand out ready-made terminal commands that a human runs, so every change stays visible and reviewable.
+Vaultassistenz describes a way of working with several AI chat assistants on one shared Markdown vault, and ships small command line tools for it. The assistants do not touch the files themselves. They hand out ready-made terminal commands that a human runs, so every change stays visible and reviewable.
 
 The method rests on a few conventions: one entry note that a new assistant receives, a short shared status note, living documents that start with a `Stand:` (as-of) date and are replaced as a whole, dated handover snapshots that are never overwritten, one place per piece of information with links instead of copies, a dedicated note for every process with an outside party, and a section in the status note where an assistant leaves findings for other assistants. Finished items leave the status note entirely, but `notiz` records them with a date in a monthly review note, so progress is not lost.
 
-`notiz` reads, creates and edits notes. New text comes from the clipboard, because pasting multi-line text from a chat into a terminal breaks quoting. Edits are search-and-replace blocks that must match exactly once, are checked before writing and are backed up. `vault-statistik` counts notes, words and pages over time. `vault-pruefung` reports broken links, outdated status lines, expired deadlines and duplicated amounts, numbers and sentences across notes, configured through a TOML file. `vault-fristen` mirrors the dated deadlines of the status note, and optionally of further notes such as calls for participation, into dedicated CalDAV calendars with reminders, so they show up on phones and in mail clients. The documentation is in German.
+`notiz` reads, creates and edits notes. New text comes from the clipboard, because pasting multi-line text from a chat into a terminal breaks quoting. Edits are search-and-replace blocks that must match exactly once, are checked before writing and are backed up. `vault-statistik` counts notes, words and pages over time. `vault-pruefung` reports broken links, outdated status lines, expired deadlines and duplicated amounts, numbers and sentences across notes, configured through a TOML file. `vault-fristen` mirrors the dated deadlines of the status note, and optionally of further notes such as calls for participation, into dedicated CalDAV calendars with reminders, so they show up on phones and in mail clients. `zettel-posten` posts notes for a Mastodon based Zettelkasten through `toot`, followers only, with up to four images and their descriptions. `zettelbild` typesets the images for such notes with XeLaTeX in one consistent layout per account, one image per page with its alt text taken from the source. Every tool has a manual page. The documentation is in German.
