@@ -1,0 +1,165 @@
+.TH VAULT-PRUEFUNG 1 "Dezember 2026" "vault-assistenz" "Vaultassistenz"
+.nh
+.SH NAME
+vault-pruefung \- Bericht über Form, tote Verweise und Redundanzen in einem Markdown-Vault
+.SH ÜBERSICHT
+.B vault\-pruefung
+.RB [ \-\-voll ]
+.RB [ \-\-alt
+.IR TAGE ]
+.RB [ \-\-alles ]
+.RI [ PFAD ]
+.SH BESCHREIBUNG
+.B vault\-pruefung
+liest alle Notizen des Vaults und gibt einen Bericht aus. Am Vault ändert es
+nichts. Oben steht je Prüfung die Zahl der Funde, darunter folgen die Funde
+selbst, höchstens 40 je Prüfung.
+.PP
+Notizen, deren erste Zeile mit
+.B Vertraulich:
+beginnt, werden nur gezählt und sonst nicht gelesen. Übergaben sind
+Momentaufnahmen und zählen weder bei der Stand-Zeile noch bei den Redundanzen.
+Codeblöcke und Inline-Code bleiben bei der Suche nach Verweisen außen vor, damit
+Beispiele nicht als tote Verweise erscheinen. Dateien und Ordner, deren Name mit
+einem Punkt beginnt, werden übergangen.
+.SH PRÜFUNGEN
+.TP
+.B Konfliktkopien
+Dateien mit
+.I conflicted copy
+oder
+.I Konflikt
+im Namen, wie sie Synchronisierungsdienste anlegen.
+.TP
+.B Unzulässige Zeichen im Dateinamen
+Zeichen, die in Wikilinks nicht funktionieren:
+.BR "# ^ [ ] | : \e" .
+.TP
+.B YAML-Frontmatter
+Notizen, die mit
+.B \-\-\-
+beginnen.
+.TP
+.B Beginnt mit einer Überschrift
+Die erste Zeile ist eine Überschrift, obwohl Obsidian den Dateinamen schon als
+Titel zeigt.
+.TP
+.B Keine Stand-Zeile in den ersten vier Zeilen
+Nur in den Ordnern aus
+.BR stand_pflicht ,
+ohne Datei überall außer bei Übergaben.
+.TP
+.B Stand-Zeile mit ungültigem Datum
+Etwa ein 31. April.
+.TP
+.BI "Stand-Zeile älter als " TAGE " Tage"
+Nur in den Ordnern aus
+.BR stand_alter .
+.TP
+.B Letzte Zeile ohne Hashtags
+Die letzte nicht leere Zeile besteht nicht nur aus Hashtags.
+.TP
+.B Gleicher Dateiname in mehreren Ordnern
+Solche Namen machen Wikilinks mehrdeutig.
+.TP
+.B Verweise ohne Ziel
+.I [[Ziel]]
+ohne passende Notiz oder Datei, mit Fundstellen.
+.TP
+.B Verweise auf fehlende Überschrift
+.I [[Ziel#Überschrift]]
+auf eine Überschrift, die es im Ziel nicht gibt.
+.TP
+.B Abgelaufene Fristen in „Lage“
+Zeilen im Fristen-Abschnitt der Lage-Notiz, deren Datum vorbei ist.
+.TP
+.B Beträge in mehreren Notizen
+Gleiche Eurobeträge mit Cent, etwa
+.BR "1.234,56 €" ,
+in mehr als einer Notiz. Ein Hinweis, dass dieselbe Angabe an mehreren Stellen
+gepflegt wird.
+.TP
+.B Nummern in mehreren Notizen
+Gleiche Ziffernfolgen von 8 bis 15 Stellen, etwa Akten- oder Kundennummern.
+.TP
+.B Gleiche lange Zeilen in mehreren Notizen
+Wörtlich wiederholte längere Zeilen.
+.SH OPTIONEN
+.TP
+.I PFAD
+Anderen Vault prüfen als den aus
+.BR OBSIDIAN_VAULT .
+.TP
+.B \-\-voll
+Alle Funde zeigen statt höchstens 40 je Prüfung.
+.TP
+.BI \-\-alt " TAGE"
+Ab wie vielen Tagen eine Stand-Zeile als alt gilt, Vorgabe 30.
+.TP
+.B \-\-alles
+Redundanzen auch in den Ordnern aus
+.B ohne_redundanz
+suchen.
+.TP
+.BR \-h ", " \-\-help
+Kurzhilfe.
+.SH KONFIGURATION
+Eine TOML-Datei legt fest, wie der Vault aufgebaut ist. Ordner stehen als
+Pfadanfang relativ zum Vault. Eine Vorlage liegt im Repo als
+.BR pruefung.beispiel.toml .
+.TP
+.B stand_pflicht
+Ordner, deren Notizen eine Stand-Zeile brauchen. Leer heißt: alle außer
+Übergaben.
+.TP
+.B stand_alter
+Ordner, in denen eine alte Stand-Zeile gemeldet wird.
+.TP
+.B ohne_redundanz
+Ordner, die bei den Redundanzen fehlen, etwa Lehrstoff mit Beispielzahlen.
+.TP
+.B generiert
+Notizen, die ein Werkzeug erzeugt. Sie zählen bei den Redundanzen nicht.
+.TP
+.B uebergaben
+Ordner mit Übergaben, Vorgabe
+.BR Assistenz/Übergabe .
+.TP
+.BR lage ", " fristen
+Pfad der Lage-Notiz, Vorgabe
+.BR Assistenz/Lage.md ,
+und die Überschrift ihres Fristen-Abschnitts, Vorgabe
+.BR "## Fristen" .
+.B vault\-fristen
+liest beides aus derselben Datei.
+.SH DATEIEN
+.TP
+.B ~/.config/vault\-assistenz/pruefung.toml
+Konfiguration, wenn
+.B VAULT_PRUEFUNG_KONFIG
+nicht gesetzt ist. Ohne Datei gelten die Vorgaben.
+.SH UMGEBUNG
+.TP
+.B OBSIDIAN_VAULT
+Pfad zum Vault, wenn kein
+.I PFAD
+angegeben ist.
+.TP
+.B VAULT_PRUEFUNG_KONFIG
+Anderer Ort der Konfiguration, etwa in einem synchronisierten Ordner, damit
+mehrere Rechner dieselbe Datei nutzen.
+.SH RÜCKGABEWERT
+0, wenn der Bericht erstellt wurde, auch mit Funden. 1, wenn kein Vault
+angegeben oder der Ordner nicht gefunden ist, 2 bei falschen Argumenten.
+.SH BEISPIELE
+.TP
+.B vault\-pruefung
+Bericht für den Vault aus
+.BR OBSIDIAN_VAULT .
+.TP
+.B vault\-pruefung \-\-voll \-\-alt 45 | less
+Alle Funde, Stand-Zeilen ab 45 Tagen als alt, seitenweise.
+.SH SIEHE AUCH
+.BR notiz (1),
+.BR vault\-fristen (1),
+.BR vault\-statistik (1)

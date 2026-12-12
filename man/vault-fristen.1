@@ -1,0 +1,148 @@
+.TH VAULT-FRISTEN 1 "Dezember 2026" "vault-assistenz" "Vaultassistenz"
+.nh
+.SH NAME
+vault-fristen \- Fristen aus Notizen als Termine mit Erinnerungen in eigene CalDAV-Kalender spiegeln
+.SH ÜBERSICHT
+.B vault\-fristen
+.RB [ \-\-schreiben ]
+.SH BESCHREIBUNG
+.B vault\-fristen
+liest den Fristen-Abschnitt der Lage-Notiz und auf Wunsch weitere Notizen und
+macht aus jeder datierten Zeile einen ganztägigen Termin mit Erinnerungen. So
+erscheinen die Fristen auf dem Telefon und im Mailprogramm wie jeder andere
+Termin, auch wenn niemand in den Vault schaut.
+.PP
+Ohne
+.B \-\-schreiben
+zeigt es nur, was sich ändern würde. Mit
+.B \-\-schreiben
+gleicht es die Kalender ab und legt sie beim ersten Mal selbst an.
+.PP
+Jeder Kalender gehört dem Werkzeug. Fällt eine Frist aus ihrer Notiz heraus,
+verschwindet ihr Termin. Ändert sich die Zeile, wird der Termin ersetzt.
+Änderungen von Hand im Kalender gehen beim nächsten Abgleich verloren. Termine in
+anderen Kalendern fasst es nie an.
+.SH FRISTZEILEN
+Gelesen werden Listenzeilen unter der konfigurierten Überschrift, bis zur nächsten
+Überschrift der zweiten Ebene. Erkannt werden:
+.TP
+.B \- 15.12.2026: Text
+Genaues Datum.
+.TP
+.B \- bis 01.02.2027: Text
+Ebenso, das
+.B bis
+fällt weg.
+.TP
+.B \- 20.01.2027, 09:00: Text
+Die Uhrzeit kommt in den Titel, der Termin bleibt ganztägig.
+.TP
+.B \- Anfang Februar 2027: Text
+Ungefähre Angaben mit
+.BR Anfang ,
+.B Mitte
+oder
+.B Ende
+landen auf dem 1., dem 15. oder dem letzten Tag des Monats.
+.PP
+Zeilen ohne erkennbares Datum meldet das Werkzeug, statt sie still zu übergehen.
+.SH KONFIGURATION
+Die Einstellungen stehen in derselben TOML-Datei wie für
+.BR vault\-pruefung .
+Von dort kommen
+.B lage
+und
+.BR fristen ,
+dazu der Abschnitt:
+.PP
+.RS
+.nf
+[fristen_kalender]
+name = "Fristen"
+erinnerung_tage = [7, 1]
+zugang = "~/.config/vault\-assistenz/nextcloud.env"
+.fi
+.RE
+.TP
+.B name
+Anzeigename des Kalenders.
+.TP
+.B erinnerung_tage
+Erinnerungen, jeweils um 9 Uhr so viele Tage vor der Frist.
+.TP
+.B zugang
+Datei mit den Zugangsdaten, siehe
+.BR DATEIEN .
+.PP
+Weitere Notizen bekommen je einen eigenen Kalender:
+.PP
+.RS
+.nf
+[[fristen_kalender.weitere]]
+notiz = "Hackerkultur/Konferenzen *.md"
+abschnitt = "## Calls for Participation"
+name = "Calls"
+.fi
+.RE
+.PP
+.B notiz
+ist ein Pfad relativ zum Vault und darf Platzhalter enthalten, dann zählen alle
+passenden Notizen. Jeder Eintrag braucht
+.BR notiz ,
+.B abschnitt
+und
+.BR name ,
+zwei Einträge dürfen nicht denselben Kalendernamen haben. Passt keine Notiz oder
+fehlt der Abschnitt, bleibt dieser Kalender unberührt, damit ein umbenannter
+Ordner nicht alle Termine löscht.
+.SH DATEIEN
+.TP
+.B ~/.config/vault\-assistenz/pruefung.toml
+Konfiguration, wenn
+.B VAULT_PRUEFUNG_KONFIG
+nicht gesetzt ist.
+.TP
+.B ~/.config/vault\-assistenz/nextcloud.env
+Zugangsdaten als Zeilen
+.IR NAME=Wert :
+.B NC_URL
+(CalDAV-Adresse, bei Nextcloud
+.IR \&.../remote.php/dav ),
+.B NC_BENUTZER
+und
+.BR NC_APP_PASSWORT .
+Die Datei sollte nur für den eigenen Benutzer lesbar sein
+.RB ( "chmod 600" ).
+.SH UMGEBUNG
+.TP
+.B OBSIDIAN_VAULT
+Pfad zum Vault, Pflicht.
+.TP
+.B VAULT_PRUEFUNG_KONFIG
+Anderer Ort der Konfiguration.
+.PP
+Gebraucht wird die Python-Bibliothek
+.BR caldav ,
+unter Debian und Ubuntu
+.BR "sudo apt install python3\-caldav" .
+.SH RÜCKGABEWERT
+0 bei Erfolg, auch wenn nur angezeigt wurde. 1 bei fehlender Konfiguration,
+fehlenden Zugangsdaten, fehlendem Paket
+.B caldav
+oder Fehlern beim Abgleich.
+.SH BEISPIELE
+.TP
+.B vault\-fristen
+Zeigen, welche Termine neu, geändert oder gelöscht würden.
+.TP
+.B vault\-fristen \-\-schreiben
+Kalender abgleichen.
+.SH SIEHE AUCH
+.BR vault\-pruefung (1),
+.BR notiz (1)
+.PP
+Für einen täglichen Abgleich gibt es im Repo werkzeuge die Einheiten
+.B vault\-fristen.service
+und
+.BR vault\-fristen.timer
+für systemd.

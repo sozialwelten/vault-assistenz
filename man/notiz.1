@@ -1,0 +1,260 @@
+.TH NOTIZ 1 "Dezember 2026" "vault-assistenz" "Vaultassistenz"
+.nh
+.SH NAME
+notiz \- Notizen in einem Markdown-Vault lesen, anlegen und ändern, Text aus der Zwischenablage
+.SH ÜBERSICHT
+.B notiz liste
+.RI [ ORDNER ]
+.br
+.B notiz karte
+.RI [ ORDNER ]
+.br
+.B notiz zeige
+.IR NAME " [" NAME " ...]"
+.RB [ \-\-kopieren ]
+.br
+.B notiz neu
+.I PFAD
+.RB [ \-z ]
+.RB [ \-\-probe ]
+.br
+.B notiz ersetze
+.I NAME
+.RB [ \-z ]
+.RB [ \-\-probe ]
+.br
+.B notiz aendere
+.I NAME
+.RB [ \-z ]
+.RB [ \-\-probe ]
+.br
+.B notiz hilfe
+.SH BESCHREIBUNG
+.B notiz
+ist das Werkzeug, über das Assistenzen im Chat einen Vault lesen und ändern,
+ohne selbst Zugriff auf den Rechner zu haben. Die Assistenz gibt einen fertigen
+Befehl aus, der Mensch führt ihn aus. Neuer oder geänderter Text kommt aus der
+Zwischenablage
+.RB ( \-z )
+oder über die Standardeingabe, etwa als Heredoc.
+.PP
+Der Vault ist der Ordner in
+.BR OBSIDIAN_VAULT .
+Gelesen und geschrieben werden nur Markdown-Dateien, Ordner namens
+.BR .obsidian ,
+.B .trash
+und
+.B .git
+bleiben außen vor. Obsidian selbst wird nicht gebraucht.
+.PP
+Vor jeder Änderung legt
+.B notiz
+eine Sicherung der bisherigen Datei an. Beim Schreiben prüft es außerdem die
+Form der Notiz und meldet Abweichungen als Hinweis, ohne das Schreiben zu
+verhindern: YAML-Kopf am Anfang, Überschrift als erste Zeile, erste Zeile weder
+.B Stand:
+noch
+.BR Vertraulich: ,
+letzte Zeile ohne Hashtags.
+.SH BEFEHLE
+.TP
+.BR liste " [\fIORDNER\fR]"
+Alle Notizen als Pfade relativ zum Vault, auf Wunsch nur in einem Ordner.
+.TP
+.BR karte " [\fIORDNER\fR]"
+Je Notiz eine Zeile
+.IR "Pfad | Stand | erster Satz" .
+Der Stand kommt aus einer Zeile
+.B Stand: TT.MM.JJJJ
+in den ersten acht Zeilen, sonst steht dort
+.BR "ohne Stand" .
+Notizen, die als vertraulich markiert sind, tragen
+.BR [vertraulich] .
+Gedacht als Überblick für eine Assistenz, bevor sie einzelne Notizen liest.
+.TP
+.BR zeige " \fINAME\fR [\fINAME\fR ...] [" \-\-kopieren ]
+Gibt eine oder mehrere Notizen aus, jede mit einer Kopfzeile
+.BR "==== Pfad ====" .
+Mit
+.B \-\-kopieren
+landet alles in der Zwischenablage statt auf dem Bildschirm, zum Einfügen im
+Chat.
+.TP
+.BI "neu " PFAD
+Legt eine neue Notiz an.
+.I PFAD
+ist der Pfad im Vault mit Ordner und ohne
+.BR .md ,
+etwa
+.BR \(dqVerwaltung/Finanzen\(dq .
+Der Ordner muss schon bestehen, neue Ordner legt
+.B notiz
+nicht an. Es bricht ab, wenn es die Datei schon gibt, wenn der Name in einem
+anderen Ordner schon vergeben ist oder wenn er Zeichen enthält, die in
+Wikilinks oder Dateinamen stören.
+.TP
+.BI "ersetze " NAME
+Ersetzt den ganzen Inhalt einer Notiz. Für lebende Dokumente, die beim
+Aktualisieren vollständig neu geschrieben werden.
+.TP
+.BI "aendere " NAME
+Tauscht einzelne Textstellen aus und nimmt Erledigtes heraus. Die Eingabe
+besteht aus Blöcken, siehe
+.BR BLÖCKE .
+Alle Blöcke werden zuerst geprüft. Passt einer nicht, ändert sich nichts.
+.TP
+.B hilfe
+Kurzübersicht, ebenso
+.B \-h
+und
+.BR \-\-help .
+.PP
+.I NAME
+ist der Dateiname ohne
+.BR .md ,
+etwa
+.BR \(dqLage\(dq ,
+oder ein Pfad im Vault, etwa
+.BR \(dqAssistenz/Lage\(dq .
+Gibt es den Namen in mehreren Ordnern, verlangt
+.B notiz
+den Pfad. Findet es keine Notiz, schlägt es ähnliche Namen vor.
+.SH OPTIONEN
+.TP
+.BR \-z ", " \-\-zwischenablage
+Text aus der Zwischenablage statt aus der Standardeingabe, für
+.BR neu ,
+.B ersetze
+und
+.BR aendere .
+Erst den Befehl starten, dann den Inhaltsblock kopieren und Enter drücken. Steht
+noch ein Befehl in der Zwischenablage, etwa weil nur der Befehl kopiert wurde,
+sagt
+.B notiz
+das und wartet weiter. Wurde der Inhalt versehentlich ins Terminal eingefügt,
+verwirft
+.B notiz
+den eingefügten Text, damit er nicht als Befehle in der Shell landet, und liest
+trotzdem die Zwischenablage. Danach zeigt es eine Übersicht und fragt
+.BR "Schreiben? [j/N]" .
+Nur
+.B j
+schreibt.
+.TP
+.B \-\-probe
+Nur prüfen und die Übersicht zeigen, nichts schreiben. Geht mit der
+Standardeingabe und mit
+.BR \-z .
+.TP
+.B \-\-kopieren
+Nur bei
+.BR zeige ,
+siehe dort.
+.SH BLÖCKE
+Ein Änderungsblock für
+.B aendere
+sieht so aus, jede Marke auf einer eigenen Zeile:
+.PP
+.RS
+.nf
+@@@ alt
+bisheriger Text
+@@@ neu
+neuer Text
+@@@ ende
+.fi
+.RE
+.PP
+Der alte Text muss genau einmal in der Notiz vorkommen, auch ein Teil einer
+Zeile genügt. Kommt er gar nicht oder mehrfach vor, ändert sich nichts. Enthält
+der neue Text den alten und steht er schon in der Datei, gilt der Block als
+schon angewendet, etwa bei einem doppelt ausgeführten Befehl, und es ändert sich
+ebenfalls nichts.
+.PP
+Erledigtes nimmt ein eigener Block heraus:
+.PP
+.RS
+.nf
+@@@ erledigt
+Text, der herausfällt
+@@@ vermerk
+was erledigt wurde
+@@@ ende
+.fi
+.RE
+.PP
+Der Text fällt aus der Notiz heraus. Der Vermerk landet als
+.I "\- TT.MM.JJJJ, [[Notiz]]: Vermerk"
+in der Notiz
+.B "Rückblick JJJJ\-MM"
+des laufenden Monats, die
+.B notiz
+bei Bedarf anlegt. Fehlt der Ordner für die Rückblicke, ändert sich nichts. Fehlt der Vermerk, wird der herausgefallene Text eingetragen.
+Beide Blockarten lassen sich in einem Aufruf mischen. Andere Zeilen mit
+.B @@@
+lehnt
+.B notiz
+ab, ebenso unvollständige Blöcke.
+.SH DATEIEN
+.TP
+.B ~/.local/state/notiz/
+Sicherungen vor jeder Änderung, als
+.IR Name.JJJJ\-MM\-TT_HHMMSS.md .
+.B vault\-statistik
+zählt sie als Änderungen über
+.BR notiz .
+.TP
+.B Assistenz/Rückblick/
+Ordner im Vault für die Rückblick-Notizen. Den Ordner selbst legt
+.B notiz
+nicht an.
+.SH UMGEBUNG
+.TP
+.B OBSIDIAN_VAULT
+Pfad zum Vault, Pflicht. Für einen zweiten Vault genügt es, die Variable für
+einen Aufruf zu setzen.
+.TP
+.B NOTIZ_RUECKBLICK
+Anderer Ordner im Vault für die Rückblick-Notizen.
+.PP
+Für die Zwischenablage wird
+.B wl\-paste
+und
+.B wl\-copy
+(Wayland),
+.B xclip
+oder
+.B xsel
+(X11) gebraucht, in dieser Reihenfolge gesucht.
+.SH RÜCKGABEWERT
+0 bei Erfolg, auch wenn bei
+.B \-z
+die Frage mit Nein beantwortet wird. 1 bei Fehlern, unbekanntem Aufruf oder
+wenn ein Block nicht passt, dann ist nichts geändert.
+.SH BEISPIELE
+.TP
+.B notiz karte Assistenz
+Überblick über einen Ordner mit Stand und erstem Satz.
+.TP
+.B notiz zeige \(dqLage\(dq \(dqVault\-Konventionen\(dq \-\-kopieren
+Zwei Notizen in die Zwischenablage, zum Einfügen im Chat.
+.TP
+.B notiz aendere \(dqLage\(dq \-z
+Änderungsblöcke aus der Zwischenablage anwenden.
+.TP
+.B notiz neu \(dqProjekte/Umzug\(dq \-z \-\-probe
+Neue Notiz nur prüfen.
+.TP
+.B OBSIDIAN_VAULT=~/Vaults/Wissen notiz karte
+Einen zweiten Vault ansehen.
+.SH SIEHE AUCH
+.BR vault\-pruefung (1),
+.BR vault\-statistik (1),
+.BR vault\-fristen (1),
+.BR wl\-copy (1)
+.PP
+Abschnitte
+.I Arbeitsweise
+und
+.I Änderungen über die Zwischenablage
+in der README des Repos vault-assistenz.

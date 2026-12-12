@@ -1,0 +1,145 @@
+.TH ZETTEL-POSTEN 1 "Dezember 2026" "vault-assistenz" "Vaultassistenz"
+.nh
+.SH NAME
+zettel-posten \- Zettel für einen Mastodon-Zettelkasten mit toot posten, nur für Follower
+.SH ÜBERSICHT
+.B zettel\-posten
+.I KONTO PFAD
+.RI [ PFAD " ...]"
+.RB [ \-\-senden ]
+.RB [ \-\-erneut ]
+.SH BESCHREIBUNG
+.B zettel\-posten
+postet Zettel mit dem Konsolenclient
+.BR toot .
+Jeder Zettel wird ein eigener Tröt, immer mit der Sichtbarkeit
+.I private
+(nur Follower) und ohne Thread. Zusammengehörige Zettel verbindet eine gemeinsame
+Hashtag-Kombination, keine Antwortkette.
+.PP
+Ohne
+.B \-\-senden
+ist jeder Aufruf ein Probelauf: Das Werkzeug liest und prüft alle Zettel, zeigt
+je Zettel Zeichenzahl, Bilder, Status und die erste Zeile und postet nichts.
+Ein einziger Fehler in irgendeinem Zettel verhindert den ganzen Lauf.
+.SH ZETTEL
+.I PFAD
+ist eine Textdatei, ein Zettelordner oder eine Reihe.
+.TP
+.B Textdatei
+Ein Zettel ohne Bilder.
+.TP
+.B Zettelordner
+Ein Ordner mit
+.BR text.txt .
+Bilder darin
+.RB ( png ", " jpg ", " jpeg ", " gif ", " webp )
+werden in Namensreihenfolge angehängt. Die Beschreibung eines Bildes steht in
+einer Textdatei mit demselben Namen, etwa
+.B bild1.png
+und
+.BR bild1.txt .
+Dateien mit anderen Endungen, etwa
+.B zettel.tex
+und
+.B zettel.pdf
+von
+.BR zettelbild ,
+und Unterordner werden nicht beachtet.
+.TP
+.B Reihe
+Ein Ordner ohne
+.BR text.txt ,
+aber mit Unterordnern. Jeder Unterordner wird in Namensreihenfolge als eigener
+Zettel gepostet.
+.SH PRÜFUNGEN
+Vor dem Posten prüft
+.B zettel\-posten
+jeden Zettel:
+.IP \(bu 2
+Text vorhanden und höchstens 500 Zeichen, wobei jede Adresse wie bei Mastodon
+23 Zeichen zählt.
+.IP \(bu 2
+Höchstens vier Bilder.
+.IP \(bu 2
+Zu jedem Bild eine Beschreibung mit höchstens 1500 Zeichen.
+.SH KONTEN
+.I KONTO
+ist ein mit
+.B toot login
+angemeldeter Account, etwa
+.B analytics
+oder
+.BR analytics@ifwo.eu .
+Ohne Instanz gilt
+.B ifwo.eu
+oder der Wert aus
+.BR ZETTEL_INSTANZ .
+Der Account wird bei jedem Tröt mit
+.B \-\-using
+gesetzt, der gerade aktive Account in
+.B toot
+spielt keine Rolle.
+.PP
+Öffentliche Accounts stehen in einer Sperrliste im Kopf des Skripts und werden
+abgewiesen, derzeit
+.BR sozialwelten ,
+.B funkmast
+und
+.BR vibecheck .
+.SH OPTIONEN
+.TP
+.B \-\-senden
+Wirklich posten. Ohne diese Option nur Probelauf.
+.TP
+.B \-\-erneut
+Auch Zettel posten, die schon eine Datei
+.B .gepostet
+haben.
+.TP
+.BR \-\-help ", " \-\-hilfe
+Kurzhilfe.
+.SH DATEIEN
+.TP
+.B .gepostet
+Liegt nach dem Posten im Zettelordner, bei einer Textdatei daneben als
+.IR Name.gepostet ,
+mit der Adresse des Tröts. Solche Zettel werden beim nächsten Lauf übersprungen.
+.TP
+.B ~/.local/state/zettel\-posten/protokoll.tsv
+Jeder Tröt mit Zeit, Account, Pfad und Adresse. Mit gesetztem
+.B XDG_STATE_HOME
+liegt die Datei dort.
+.SH UMGEBUNG
+.TP
+.B ZETTEL_INSTANZ
+Instanz für Konten ohne Angabe, Vorgabe
+.BR ifwo.eu .
+.PP
+Gebraucht wird
+.B toot
+in einer Fassung, die
+.B \-\-description
+für Bildbeschreibungen kennt, ab 0.36, sonst
+.BR "pipx install toot" .
+.SH RÜCKGABEWERT
+0 bei Erfolg und nach einem Probelauf ohne Fehler. 1, wenn ein Zettel die Prüfung
+nicht besteht, ein Pfad fehlt, der Account gesperrt ist,
+.B toot
+fehlt oder ein Tröt scheitert. Bei einem Fehler mitten im Lauf nennt die Meldung,
+wie viele Zettel schon gepostet sind.
+.SH BEISPIELE
+.TP
+.B zettel\-posten analytics \(dq$ZETTELBILD_ABLAGE/Analytics/2026\-12\-12 Review\(dq
+Probelauf für einen Zettel.
+.TP
+.B zettel\-posten analytics \(dq$ZETTELBILD_ABLAGE/Analytics/2026\-12\-12 Review\(dq \-\-senden
+Posten.
+.TP
+.B zettel\-posten hotelfachwesen begriffe/ \-\-senden
+Eine Reihe: jeden Unterordner von
+.B begriffe
+als eigenen Zettel.
+.SH SIEHE AUCH
+.BR zettelbild (1),
+.BR toot (1)

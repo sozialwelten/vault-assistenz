@@ -1,0 +1,81 @@
+.TH VAULT-STATISTIK 1 "Dezember 2026" "vault-assistenz" "Vaultassistenz"
+.nh
+.SH NAME
+vault-statistik \- Größe eines Markdown-Vaults und seine Veränderung in den letzten Tagen
+.SH ÜBERSICHT
+.B vault\-statistik
+.RB [ \-\-tage
+.IR N ]
+.br
+.B vault\-statistik \-\-verlauf
+.SH BESCHREIBUNG
+.B vault\-statistik
+zählt Notizen, Wörter, Zeichen und Normseiten im Vault aus
+.B OBSIDIAN_VAULT
+und zeigt für die letzten Tage zweierlei: wie viele Notizen an diesem Tag zuletzt
+geändert wurden und wie viele Änderungen über
+.B notiz
+liefen.
+.PP
+Gezählt werden alle
+.BR .md -Dateien
+außer in
+.BR .obsidian ,
+.B .trash
+und
+.BR .git .
+Eine Normseite hat 1.800 Zeichen einschließlich Leerzeichen.
+.PP
+„Zuletzt geändert“ richtet sich nach dem Änderungsdatum der Datei. Eine Notiz,
+die an mehreren Tagen bearbeitet wurde, zählt nur am letzten. „Änderungen über
+notiz“ zählt die Sicherungen, die
+.B notiz
+bei
+.B aendere
+und
+.B ersetze
+anlegt. Neu angelegte Notizen erzeugen keine Sicherung und zählen dort nicht mit.
+.PP
+Jeder Aufruf schreibt den Bestand des Tages in eine Zeitreihe. Ein zweiter
+Aufruf am selben Tag ersetzt die Zeile dieses Tages. Die Zeitreihe gilt je
+Rechner.
+.SH OPTIONEN
+.TP
+.BI \-\-tage " N"
+Rückblick über
+.I N
+Tage statt 14.
+.TP
+.B \-\-verlauf
+Die gespeicherte Zeitreihe zeigen, ohne neu zu zählen.
+.TP
+.BR \-h ", " \-\-help
+Kurzhilfe.
+.SH DATEIEN
+.TP
+.B ~/.local/state/vault\-statistik.csv
+Zeitreihe mit den Spalten
+.BR datum,notizen,woerter,zeichen .
+.TP
+.B ~/.local/state/notiz/
+Sicherungen von
+.BR notiz ,
+nur gelesen.
+.SH UMGEBUNG
+.TP
+.B OBSIDIAN_VAULT
+Pfad zum Vault, Pflicht.
+.SH RÜCKGABEWERT
+0 bei Erfolg, 1 wenn
+.B OBSIDIAN_VAULT
+fehlt oder nicht auf einen Ordner zeigt, 2 bei falschen Argumenten.
+.SH BEISPIELE
+.TP
+.B vault\-statistik \-\-tage 30
+Bestand und die letzten 30 Tage.
+.TP
+.B vault\-statistik \-\-verlauf
+Wie der Vault über die Wochen gewachsen ist.
+.SH SIEHE AUCH
+.BR notiz (1),
+.BR vault\-pruefung (1)
