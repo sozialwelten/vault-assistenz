@@ -1,0 +1,252 @@
+'\" t
+.TH ZETTELBILD 1 "Dezember 2026" "vault-assistenz" "Vaultassistenz"
+.nh
+.SH NAME
+zettelbild \- Bildanhänge für Zettel im Mastodon-Zettelkasten mit LaTeX setzen
+.SH ÜBERSICHT
+.B zettelbild neu
+.I KONTO TITEL
+.br
+.B zettelbild bau
+.I ORDNER
+.RB [ \-\-dpi
+.IR N ]
+.RB [ \-\-erneut ]
+.br
+.B zettelbild konten
+.br
+.B zettelbild hilfe
+.SH BESCHREIBUNG
+.B zettelbild
+macht aus einer LaTeX-Quelle die Bilder für einen Zettel, jede Seite ein Bild,
+höchstens vier. Alle Anhänge bekommen damit dasselbe Aussehen: Kopfzeile mit dem
+Namen des Kontos in dessen Farbe, Titel, kompakter Satz in 9 Punkt auf A5 und ein
+Fuß mit Quelle, Prüfvermerk, Stand und Handle. Gedacht für Inhalte mit hoher
+Dichte, die gelesen werden wie eine Buchseite.
+.PP
+Ein Zettelordner enthält die Quelle
+.BR zettel.tex ,
+den Text des Tröts in
+.B text.txt
+und nach dem Bauen je Seite
+.B bildN.png
+mit der Beschreibung in
+.BR bildN.txt .
+Das ist genau die Form, die
+.B zettel\-posten
+erwartet:
+.B zettelbild
+setzt, gepostet wird mit
+.BR zettel\-posten .
+.SH BEFEHLE
+.TP
+.BI "neu " "KONTO TITEL"
+Legt den Ordner
+.I $ZETTELBILD_ABLAGE/Kontoordner/JJJJ\-MM\-TT TITEL/
+an, mit einer vorbereiteten
+.B zettel.tex
+für das Konto und einer leeren
+.BR text.txt .
+Zeichen, die in Dateinamen oder Wikilinks stören
+.RB ( "# ^ [ ] | \e : * ? \(dq < > /" ),
+fallen aus dem Ordnernamen heraus. Gibt es den Ordner schon, bricht
+.B zettelbild
+ab.
+.TP
+.BI "bau " ORDNER
+Setzt
+.B zettel.tex
+mit XeLaTeX in einem eigenen Arbeitsordner, zweimal, damit die Bildzählung im
+Fuß stimmt. Danach prüft es: höchstens vier Seiten, je Seite genau ein
+.BR \ealttext ,
+keiner leer und keiner länger als 1500 Zeichen. Erst wenn alles passt, löscht es
+alte
+.BR bildN.png " und " bildN.txt
+und schreibt die neuen, dazu
+.BR zettel.pdf .
+Schlägt etwas fehl, bleibt der Ordner unverändert und die Meldung nennt die
+Stelle aus dem LaTeX-Protokoll. Am Ende gibt es den Befehl für den Probelauf mit
+.B zettel\-posten
+aus und weist auf eine leere oder zu lange
+.B text.txt
+hin.
+.TP
+.B konten
+Zeigt die Konten mit Ordner, Kopfzeile und Handle sowie die Ablage.
+.TP
+.B hilfe
+Kurzübersicht, ebenso
+.B \-h
+und
+.BR \-\-help .
+.SH KONTEN
+.I KONTO
+ist ein Account wie bei
+.BR zettel\-posten ,
+ein vorangestelltes
+.B @
+und eine Instanz werden ignoriert.
+.TS
+l l l.
+Konto	Ordner	Kopfzeile
+hotelfachwesen	Hauptbuch	Hauptbuch
+verein	Verein	Vereinswesen Hackerkultur
+oikos	Oikos	Oikos
+analytics	Analytics	Analytics
+waldbau	Waldbau	Waldbau
+soziologie	Soziologie	Soziologie
+.TE
+.PP
+.B hauptbuch
+gilt als anderer Name für
+.BR hotelfachwesen .
+Das Hauptbuch trägt unter dem Kopf eine doppelte Linie wie unter einer Summe,
+die anderen Konten eine einfache.
+Farben und Handles stehen in
+.BR zettelbild.sty .
+.SH QUELLE
+.B zettel.tex
+ist ein gewöhnliches LaTeX-Dokument mit dem Paket
+.BR zettelbild :
+.PP
+.RS
+.nf
+\edocumentclass[10pt]{article}
+\eusepackage[hotelfachwesen]{zettelbild}
+\erubrik{Gemeinnützigkeit}
+\equelle{AO, §§ 14, 64}
+\eungeprueft
+\estand{12.12.2026}
+\ebegin{document}
+\etitel[Unterzeile]{Die vier Sphären}
+\ealttext{Inhalt der Seite in Worten.}
+\&...
+\eend{document}
+.fi
+.RE
+.PP
+Optionen des Pakets: das Konto, dazu
+.B hell
+für die helle Fassung statt der dunklen und
+.B a4
+für A4 zweispaltig statt A5.
+.TP
+.BR \erubrik{} ", " \equelle{}
+Rubrik rechts im Kopf, Quelle links im Fuß. Ohne Quelle entfällt sie im Fuß.
+.TP
+.BR \eungeprueft ", " \egeprueft{ \fIDatum\fB }
+Prüfvermerk im Fuß, Vorgabe
+.IR ungeprüft .
+.TP
+.B \estand{}
+Stand im Fuß, Vorgabe das Datum des Setzens.
+.TP
+.BR \etitel[ \fIUnterzeile\fB ]{ \fITitel\fB } ", " \eabschnitt{}
+Titel in der Kontofarbe, Zwischenüberschrift.
+.TP
+.B \ealttext{}
+Beschreibung des Bildes. Wird nicht gedruckt. Das n-te
+.B \ealttext
+in der Quelle wird die Beschreibung von Bild n, unabhängig davon, wo es steht.
+Einfache Auszeichnung wird zu Klartext:
+.BR \e& ,
+.BR \e% ,
+.B ~
+und Befehle wie
+.B \etextbf{}
+fallen weg,
+.B \-\-
+wird zum Halbgeviertstrich. Mastodon zeigt den Alt-Text auch ohne Bild, er
+sollte die Kernaussagen der Seite vollständig in Worten enthalten.
+.TP
+.BR \egrafik[ \fIBreite\fB ]{ \fIDatei\fB }
+Grafik aus dem Unterordner
+.B grafik/
+des Zettelordners, Dateiname ohne Endung. SVG-Dateien wandelt
+.B bau
+vorher mit
+.B rsvg\-convert
+in PDF um, PNG, JPG und PDF gehen direkt. Vorgabe für die Breite ist die
+Spaltenbreite. Im Zettelordner selbst hätten Grafiken nichts zu suchen:
+.B zettel\-posten
+hängt jedes Bild dort an. Findet
+.B bau
+dort andere Bilder als
+.BR bildN.png ,
+weist es darauf hin.
+.TP
+.BR punkte ", " folgerungen ", " pruefliste
+Listen mit Halbgeviertstrich, Pfeil oder Kästchen.
+.TP
+.BR merke [ \fITitel\fB ]
+Kasten mit Titel im Rahmen.
+.TP
+.BR \enorm{} ", " \efolgt ", " \eVS
+Normzitat ohne Zeilenumbruch, Pfeil, Kapitälchen-vs. wie im Tröt.
+.PP
+Liegt im Zettelordner eine eigene
+.BR zettelbild.sty ,
+nimmt
+.B bau
+diese statt der aus dem Repo.
+.SH OPTIONEN
+.TP
+.BI \-\-dpi " N"
+Auflösung der Bilder, Vorgabe 300. Eine A5-Seite wird damit rund 1750 mal
+2480 Pixel groß.
+.TP
+.B \-\-erneut
+Auch einen Zettel neu bauen, der schon eine Datei
+.B .gepostet
+hat. Die Bilder des Tröts ändern sich dadurch nicht.
+.SH UMGEBUNG
+.TP
+.B ZETTELBILD_ABLAGE
+Ordner mit je einem Unterordner je Konto, Pflicht für
+.BR neu .
+.TP
+.B ZETTEL_INSTANZ
+Instanz in der Ausgabe von
+.BR konten ,
+wie bei
+.BR zettel\-posten .
+.PP
+Gebraucht werden XeLaTeX mit den Paketen fontspec, polyglossia, tcolorbox,
+enumitem, fancyhdr, lastpage, die Schrift Latin Modern sowie
+.B pdftoppm
+und
+.BR pdfinfo ,
+für SVG außerdem
+.BR rsvg\-convert .
+Unter Debian und Ubuntu:
+.PP
+.RS
+.nf
+sudo apt install texlive\-xetex texlive\-latex\-recommended \e
+  texlive\-latex\-extra fonts\-lmodern poppler\-utils librsvg2\-bin
+.fi
+.RE
+.SH RÜCKGABEWERT
+0 bei Erfolg. 1, wenn XeLaTeX scheitert, eine Prüfung nicht besteht, ein Ordner
+fehlt oder schon existiert, ein Programm fehlt oder der Zettel schon gepostet
+ist. 2 bei falschem Aufruf oder unbekanntem Konto.
+.SH BEISPIELE
+.TP
+.B zettelbild neu hotelfachwesen \(dqVier Sphären\(dq
+Neuen Zettel anlegen.
+.TP
+.B zettelbild bau \(dq$ZETTELBILD_ABLAGE/Hauptbuch/2026\-12\-12 Vier Sphären\(dq
+Bilder und Beschreibungen erzeugen.
+.TP
+.B zettel\-posten hotelfachwesen \(dq$ZETTELBILD_ABLAGE/Hauptbuch/2026\-12\-12 Vier Sphären\(dq
+Probelauf, danach mit
+.B \-\-senden
+posten.
+.TP
+.B zettelbild bau muster/Hauptbuch\-Beispiel
+Das Beispiel aus dem Repo setzen.
+.SH SIEHE AUCH
+.BR zettel\-posten (1),
+.BR xelatex (1),
+.BR pdftoppm (1),
+.BR rsvg\-convert (1)

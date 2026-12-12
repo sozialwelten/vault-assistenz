@@ -1,0 +1,294 @@
+#!/usr/bin/env python3
+# SPDX-License-Identifier: GPL-3.0-or-later
+"""zettelbild: Bildanhänge für Zettel im Mastodon-Zettelkasten mit LaTeX setzen.
+
+Aufruf:
+  zettelbild neu KONTO TITEL       Zettelordner mit zettel.tex und text.txt anlegen
+  zettelbild bau ORDNER [--dpi N] [--erneut]
+                                   zettel.tex setzen, je Seite bildN.png und als
+                                   Beschreibung bildN.txt schreiben
+  zettelbild konten                Konten mit Ordner, Kopfzeile und Handle zeigen
+
+KONTO ist ein Account wie bei zettel-posten: hotelfachwesen, verein, oikos,
+analytics, waldbau oder soziologie. Jedes Konto hat eine eigene Farbe und Kopfzeile.
+
+neu legt den Ordner unter $ZETTELBILD_ABLAGE/<Kontoordner>/<JJJJ-MM-TT Titel>/ an.
+bau setzt zettel.tex mit XeLaTeX in einem Arbeitsordner, prüft höchstens vier Seiten
+und je Seite einen Alt-Text aus \\alttext{} mit höchstens 1500 Zeichen und schreibt
+dann bild1.png … und bild1.txt … in den Zettelordner, dazu zettel.pdf. Der Ordner
+ist danach ein Zettel für zettel-posten. Grafiken für \\grafik{} liegen im
+Unterordner grafik/, SVG wird vorher in PDF umgewandelt. Ein schon geposteter
+Zettel (.gepostet) wird nur mit --erneut neu gebaut.
+
+Ausführlich in `man zettelbild`.
+"""
+import os
+import re
+import shutil
+import signal
+import subprocess
+import sys
+import tempfile
+from datetime import date
+from pathlib import Path
+
+# Schlüssel wie bei toot und zettel-posten: (Ordner, Kopfzeile)
+KONTEN = {
+    "hotelfachwesen": ("Hauptbuch", "Hauptbuch"),
+    "verein": ("Verein", "Vereinswesen Hackerkultur"),
+    "oikos": ("Oikos", "Oikos"),
+    "analytics": ("Analytics", "Analytics"),
+    "waldbau": ("Waldbau", "Waldbau"),
+    "soziologie": ("Soziologie", "Soziologie"),
+}
+INSTANZ = os.environ.get("ZETTEL_INSTANZ", "ifwo.eu")
+HOECHSTENS_BILDER = 4
+BESCHREIBUNG = 1500
+GRENZE = 500
+URL = re.compile(r"https?://\S+")
+UNERLAUBT = re.compile(r'[#^\[\]|\\:*?"<>/]')
+BILDDATEI = re.compile(r"^bild\d+\.(png|txt)$")
+GRAFIK = {".svg", ".pdf", ".png", ".jpg", ".jpeg"}
+ANHANG = {".png", ".jpg", ".jpeg", ".gif", ".webp"}  # was zettel-posten anhängt
+VORLAGE = """\
+% Quelle der Bildanhänge. Setzen mit: zettelbild bau "{ordner}"
+% Optionen: Konto, dazu hell für die helle Fassung und a4 für A4 zweispaltig.
+% Jede Seite wird ein Bild, höchstens vier. Je Seite ein \\alttext{{}}, in der
+% Reihenfolge der Seiten, mit dem Inhalt der Seite in Worten (höchstens 1500 Zeichen).
+\\documentclass[10pt]{{article}}
+\\usepackage[{konto}]{{zettelbild}}
+\\rubrik{{}}
+\\quelle{{}}
+\\ungeprueft
+\\stand{{{stand}}}
+\\begin{{document}}
+\\titel{{{titel}}}
+\\alttext{{}}
+
+\\end{{document}}
+"""
+
+
+def fehler(text, code=1):
+    print(f"zettelbild: {text}", file=sys.stderr)
+    sys.exit(code)
+
+
+def konto_aus(name):
+    k = name.lstrip("@").split("@")[0].lower()
+    if k == "hauptbuch":
+        k = "hotelfachwesen"
+    if k not in KONTEN:
+        fehler(f"unbekanntes Konto „{name}“. Bekannt: {', '.join(KONTEN)}", 2)
+    return k
+
+
+def zeichen(text):
+    return len(URL.sub("x" * 23, text))
+
+
+def neu(konto, titel):
+    ablage = os.environ.get("ZETTELBILD_ABLAGE")
+    if not ablage:
+        fehler("ZETTELBILD_ABLAGE ist nicht gesetzt, etwa in ~/.bash_aliases: "
+               "export ZETTELBILD_ABLAGE=~/Zettel")
+    k = konto_aus(konto)
+    sauber = re.sub(r"\s+", " ", UNERLAUBT.sub("", titel)).strip()
+    if not sauber:
+        fehler("der Titel ist leer", 2)
+    heute = date.today()
+    ordner = Path(ablage).expanduser() / KONTEN[k][0] / f"{heute:%Y-%m-%d} {sauber}"
+    if ordner.exists():
+        fehler(f"gibt es schon: {ordner}")
+    if not ordner.parent.parent.is_dir():
+        fehler(f"Ablage nicht gefunden: {ordner.parent.parent}")
+    ordner.mkdir(parents=True)
+    tex = titel.replace("\\", "").replace("&", "\\&").replace("%", "\\%").replace("#", "\\#")
+    (ordner / "zettel.tex").write_text(
+        VORLAGE.format(ordner=ordner, konto=k, stand=f"{heute:%d.%m.%Y}", titel=tex), encoding="utf-8")
+    (ordner / "text.txt").write_text("", encoding="utf-8")
+    print(f"angelegt: {ordner}")
+    print("  zettel.tex  Quelle der Bilder")
+    print("  text.txt    Text des Tröts, höchstens 500 Zeichen")
+    print(f'Danach: zettelbild bau "{ordner}"')
+
+
+def befehle_pruefen(svg):
+    noetig = ["xelatex", "pdftoppm", "pdfinfo"] + (["rsvg-convert"] if svg else [])
+    fehlt = [b for b in noetig if not shutil.which(b)]
+    if fehlt:
+        pakete = {"xelatex": "texlive-xetex", "pdftoppm": "poppler-utils",
+                  "pdfinfo": "poppler-utils", "rsvg-convert": "librsvg2-bin"}
+        fehler("es fehlt " + ", ".join(fehlt) + ". Unter Debian und Ubuntu: sudo apt install "
+               + " ".join(sorted({pakete[b] for b in fehlt})))
+
+
+def ohne_kommentare(tex):
+    return "\n".join(re.sub(r"(?<!\\)%.*", "", z) for z in tex.splitlines())
+
+
+def klammerinhalt(text, start):
+    """Inhalt der Klammer, die bei start öffnet, und die Stelle dahinter."""
+    tiefe, i = 0, start
+    while i < len(text):
+        c = text[i]
+        if c == "\\":
+            i += 2
+            continue
+        if c == "{":
+            tiefe += 1
+        elif c == "}":
+            tiefe -= 1
+            if tiefe == 0:
+                return text[start + 1:i], i + 1
+        i += 1
+    fehler("\\alttext{ ohne schließende Klammer")
+
+
+def klartext(tex):
+    t = tex.replace("---", "—").replace("--", "–")
+    for alt, neu_ in (("\\&", "&"), ("\\%", "%"), ("\\_", "_"), ("\\#", "#"), ("\\$", "$"),
+                      ("\\,", " "), ("~", " "), ("\\\\", " ")):
+        t = t.replace(alt, neu_)
+    for _ in range(5):
+        t = re.sub(r"\\[A-Za-z]+\*?(?:\[[^\]]*\])?\{([^{}]*)\}", r"\1", t)
+    t = re.sub(r"\\[A-Za-z]+\*?", "", t).replace("{", "").replace("}", "")
+    return re.sub(r"\s+", " ", t).strip()
+
+
+def alttexte(tex):
+    quelle = ohne_kommentare(tex)
+    texte, pos = [], 0
+    while (m := re.compile(r"\\alttext\s*\{").search(quelle, pos)):
+        inhalt, pos = klammerinhalt(quelle, m.end() - 1)
+        texte.append(klartext(inhalt))
+    return texte
+
+
+def konto_in(tex):
+    m = re.search(r"\\usepackage\[([^\]]*)\]\{zettelbild\}", ohne_kommentare(tex))
+    for o in (m.group(1).split(",") if m else []):
+        o = o.strip()
+        if o in KONTEN or o == "hauptbuch":
+            return konto_aus(o)
+    return None
+
+
+def bau(ordner, dpi=300, erneut=False):
+    ordner = Path(ordner).expanduser().resolve()
+    quelle = ordner / "zettel.tex"
+    if not quelle.is_file():
+        fehler(f"keine zettel.tex in {ordner}")
+    if (ordner / ".gepostet").exists() and not erneut:
+        fehler("dieser Zettel ist schon gepostet (.gepostet). Neu bauen nur mit --erneut")
+    tex = quelle.read_text(encoding="utf-8")
+    grafik = ordner / "grafik"
+    quellen = sorted(g for g in grafik.iterdir() if g.suffix.lower() in GRAFIK) if grafik.is_dir() else []
+    befehle_pruefen(any(g.suffix.lower() == ".svg" for g in quellen))
+    texte = alttexte(tex)
+    with tempfile.TemporaryDirectory(prefix="zettelbild-") as arbeit:
+        arbeit = Path(arbeit)
+        shutil.copy(quelle, arbeit / "zettel.tex")
+        sty = ordner / "zettelbild.sty"
+        if not sty.is_file():
+            sty = Path(__file__).resolve().parent / "zettelbild.sty"
+        shutil.copy(sty, arbeit / "zettelbild.sty")
+        for g in quellen:
+            if g.suffix.lower() == ".svg":
+                r = subprocess.run(["rsvg-convert", "-f", "pdf", "-o", str(arbeit / (g.stem + ".pdf")), str(g)],
+                                   capture_output=True, text=True)
+                if r.returncode:
+                    fehler(f"{g.name} ließ sich nicht umwandeln: {r.stderr.strip()}")
+            else:
+                shutil.copy(g, arbeit / g.name)
+        for _ in range(2):  # zweiter Lauf für die Bildzählung im Fuß
+            r = subprocess.run(["xelatex", "-interaction=nonstopmode", "-halt-on-error", "zettel.tex"],
+                               cwd=arbeit, capture_output=True, text=True)
+            if r.returncode:
+                log = (arbeit / "zettel.log").read_text(encoding="utf-8", errors="replace").splitlines()
+                stellen = [i for i, z in enumerate(log) if z.startswith("!")]
+                auszug = log[stellen[0]:stellen[0] + 8] if stellen else log[-20:]
+                fehler("XeLaTeX ist gescheitert, nichts geschrieben:\n" + "\n".join(auszug))
+        info = subprocess.run(["pdfinfo", str(arbeit / "zettel.pdf")], capture_output=True, text=True).stdout
+        seiten = int(re.search(r"^Pages:\s+(\d+)", info, re.M).group(1))
+        probleme = []
+        if seiten > HOECHSTENS_BILDER:
+            probleme.append(f"{seiten} Seiten, Mastodon nimmt höchstens {HOECHSTENS_BILDER} Bilder")
+        if len(texte) != seiten:
+            probleme.append(f"{seiten} Seite(n), aber {len(texte)} \\alttext. Je Seite gehört genau einer dazu")
+        for n, t in enumerate(texte, 1):
+            if not t:
+                probleme.append(f"Alt-Text {n} ist leer")
+            elif len(t) > BESCHREIBUNG:
+                probleme.append(f"Alt-Text {n} hat {len(t)} Zeichen, erlaubt sind {BESCHREIBUNG}")
+        if probleme:
+            fehler("nichts geschrieben:\n  " + "\n  ".join(probleme))
+        subprocess.run(["pdftoppm", "-r", str(dpi), "-png", str(arbeit / "zettel.pdf"), str(arbeit / "seite")],
+                       check=True)
+        for alt in ordner.iterdir():
+            if BILDDATEI.match(alt.name):
+                alt.unlink()
+        seitenbilder = sorted(arbeit.glob("seite-*.png"), key=lambda p: int(p.stem.split("-")[-1]))
+        for n, (bild, text) in enumerate(zip(seitenbilder, texte), 1):
+            shutil.copy(bild, ordner / f"bild{n}.png")
+            (ordner / f"bild{n}.txt").write_text(text + "\n", encoding="utf-8")
+        shutil.copy(arbeit / "zettel.pdf", ordner / "zettel.pdf")
+    print(f"{seiten} Bild(er) in {ordner}")
+    for n, t in enumerate(texte, 1):
+        groesse = (ordner / f"bild{n}.png").stat().st_size // 1024
+        print(f"  bild{n}.png  {groesse} KB, Alt-Text {len(t)} Zeichen")
+    textdatei = ordner / "text.txt"
+    text = textdatei.read_text(encoding="utf-8").strip() if textdatei.exists() else ""
+    if not text:
+        print("Hinweis: text.txt fehlt oder ist leer, zettel-posten würde den Zettel ablehnen.")
+    elif zeichen(text) > GRENZE:
+        print(f"Hinweis: text.txt hat {zeichen(text)} Zeichen, erlaubt sind {GRENZE}.")
+    fremd = [d.name for d in ordner.iterdir() if d.suffix.lower() in ANHANG and not BILDDATEI.match(d.name)]
+    if fremd:
+        print("Hinweis: zettel-posten würde auch " + ", ".join(sorted(fremd)) + " anhängen. "
+              "Grafiken für \\grafik gehören in den Unterordner grafik/.")
+    konto = konto_in(tex)
+    if konto:
+        print(f'Probelauf: zettel-posten {konto} "{ordner}"')
+    else:
+        print("Hinweis: kein Konto in \\usepackage[…]{zettelbild} gefunden.")
+
+
+def konten():
+    ablage = os.environ.get("ZETTELBILD_ABLAGE", "(ZETTELBILD_ABLAGE nicht gesetzt)")
+    print(f"Ablage: {ablage}")
+    for k, (ordner, kopf) in KONTEN.items():
+        print(f"  {k:15} Ordner {ordner:11} Kopfzeile „{kopf}“  @{k}@{INSTANZ}")
+
+
+def main():
+    signal.signal(signal.SIGPIPE, signal.SIG_DFL)
+    a = sys.argv[1:]
+    if not a or a[0] in ("-h", "--help", "hilfe"):
+        print(__doc__.strip())
+        return
+    befehl, rest = a[0], a[1:]
+    if befehl == "neu" and len(rest) == 2:
+        neu(*rest)
+    elif befehl == "bau" and rest:
+        erneut = "--erneut" in rest
+        rest = [r for r in rest if r != "--erneut"]
+        dpi = 300
+        if "--dpi" in rest:
+            i = rest.index("--dpi")
+            try:
+                dpi = int(rest[i + 1])
+            except (IndexError, ValueError):
+                fehler("--dpi braucht eine Zahl, etwa --dpi 200", 2)
+            del rest[i:i + 2]
+        if len(rest) != 1:
+            fehler("bau braucht genau einen Ordner", 2)
+        bau(rest[0], dpi, erneut)
+    elif befehl == "konten" and not rest:
+        konten()
+    else:
+        fehler("unbekannter Aufruf. Übersicht mit „zettelbild hilfe“", 2)
+
+
+if __name__ == "__main__":
+    main()

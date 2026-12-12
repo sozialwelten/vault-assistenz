@@ -1,0 +1,152 @@
+% SPDX-License-Identifier: GPL-3.0-or-later
+% zettelbild.sty: Seitenvorlage für die Bildanhänge von Zetteln im Mastodon-Zettelkasten.
+% Gesetzt wird mit XeLaTeX, normalerweise über `zettelbild bau`.
+%
+% Optionen:
+%   Konto:   hotelfachwesen (auch hauptbuch), verein, oikos, analytics, waldbau, soziologie
+%   Fassung: dunkel (Vorgabe) oder hell
+%   Format:  a5 (Vorgabe) oder a4, A4 zweispaltig
+%
+% Befehle je Zettel: \rubrik{} \quelle{} \ungeprueft \geprueft{Datum} \stand{Datum}
+%   \titel[Unterzeile]{Titel} \abschnitt{} \alttext{} \grafik[Breite]{Datei} \norm{} \folgt \VS
+% Umgebungen: punkte, folgerungen, pruefliste, merke[Titel]
+\NeedsTeXFormat{LaTeX2e}
+\ProvidesPackage{zettelbild}[2026/12/12 Bildanhaenge fuer Zettel]
+
+\newcommand\zb@konto{hotelfachwesen}
+\newif\ifzb@dunkel \zb@dunkeltrue
+\newif\ifzb@afour \zb@afourfalse
+\DeclareOption{hotelfachwesen}{\renewcommand\zb@konto{hotelfachwesen}}
+\DeclareOption{hauptbuch}{\renewcommand\zb@konto{hotelfachwesen}}
+\DeclareOption{verein}{\renewcommand\zb@konto{verein}}
+\DeclareOption{oikos}{\renewcommand\zb@konto{oikos}}
+\DeclareOption{analytics}{\renewcommand\zb@konto{analytics}}
+\DeclareOption{waldbau}{\renewcommand\zb@konto{waldbau}}
+\DeclareOption{soziologie}{\renewcommand\zb@konto{soziologie}}
+\DeclareOption{dunkel}{\zb@dunkeltrue}
+\DeclareOption{hell}{\zb@dunkelfalse}
+\DeclareOption{a5}{\zb@afourfalse}
+\DeclareOption{a4}{\zb@afourtrue}
+\DeclareOption*{\PackageError{zettelbild}{Unbekannte Option \CurrentOption}{Erlaubt sind die Konten, hell, dunkel, a5 und a4.}}
+\ProcessOptions\relax
+
+\RequirePackage{fontspec}
+\RequirePackage{polyglossia}
+\setdefaultlanguage[spelling=new]{german}
+\RequirePackage{microtype}
+\RequirePackage{xcolor}
+\RequirePackage{graphicx}
+\RequirePackage{booktabs,tabularx,array}
+\RequirePackage{enumitem}
+\RequirePackage[most]{tcolorbox}
+\RequirePackage{fancyhdr}
+\RequirePackage{lastpage,refcount}
+\RequirePackage{amssymb}
+\RequirePackage{etoolbox}
+
+\ifzb@afour
+  \RequirePackage[a4paper,top=14mm,bottom=14mm,left=13mm,right=13mm,headsep=3.5mm,footskip=7mm,columnsep=7mm]{geometry}
+  \AtBeginDocument{\twocolumn}
+\else
+  \RequirePackage[a5paper,top=13mm,bottom=13mm,left=11mm,right=11mm,headsep=3.5mm,footskip=7mm]{geometry}
+\fi
+
+% Latin Modern über die Dateinamen, damit es ohne Eintrag in fontconfig geht (Paket fonts-lmodern)
+\setmainfont{lmroman10}[Extension=.otf,UprightFont=*-regular,BoldFont=*-bold,
+  ItalicFont=*-italic,BoldItalicFont=*-bolditalic,SmallCapsFont=lmromancaps10-regular]
+\setsansfont{lmsans10}[Extension=.otf,UprightFont=*-regular,BoldFont=*-bold,
+  ItalicFont=*-oblique,BoldItalicFont=*-boldoblique]
+\setmonofont{lmmono10}[Extension=.otf,UprightFont=*-regular,ItalicFont=*-italic]
+
+% Konten: Kopfzeile, Handle und Farbe, jeweils für helle und dunkle Fassung.
+% Die Farben folgen gedämpft den Containerfarben im Browser.
+\newcommand\zb@konten[6]{% Schlüssel, Kopfzeile, Handle, Farbe hell, Farbe dunkel, doppelte Kopflinie (j/n)
+  \expandafter\def\csname zb@name@#1\endcsname{#2}%
+  \expandafter\def\csname zb@handle@#1\endcsname{#3}%
+  \expandafter\def\csname zb@hell@#1\endcsname{#4}%
+  \expandafter\def\csname zb@dunkel@#1\endcsname{#5}%
+  \expandafter\def\csname zb@linie@#1\endcsname{#6}}
+\zb@konten{hotelfachwesen}{Hauptbuch}{@hotelfachwesen@ifwo.eu}{9B1F6A}{E487C2}{j}
+\zb@konten{verein}{Vereinswesen Hackerkultur}{@verein@ifwo.eu}{5A3E99}{B09AE6}{n}
+\zb@konten{oikos}{Oikos}{@oikos@ifwo.eu}{2B5C9E}{8DB4EA}{n}
+\zb@konten{analytics}{Analytics}{@analytics@ifwo.eu}{8A5F00}{E8B54A}{n}
+\zb@konten{waldbau}{Waldbau}{@waldbau@ifwo.eu}{2F7A3E}{8CCB95}{n}
+\zb@konten{soziologie}{Soziologie}{@soziologie@ifwo.eu}{A3402A}{E8907A}{n}
+
+\edef\zb@kontoname{\csname zb@name@\zb@konto\endcsname}
+\edef\zb@handle{\csname zb@handle@\zb@konto\endcsname}
+\ifzb@dunkel
+  \definecolor{zbfarbe}{HTML}{\csname zb@dunkel@\zb@konto\endcsname}
+  \definecolor{zbgrund}{HTML}{1B1B1F}
+  \definecolor{zbtext}{HTML}{E4E2DD}
+  \definecolor{zbgrau}{HTML}{9A9AA2}
+\else
+  \definecolor{zbfarbe}{HTML}{\csname zb@hell@\zb@konto\endcsname}
+  \definecolor{zbgrund}{HTML}{FFFFFF}
+  \definecolor{zbtext}{HTML}{000000}
+  \definecolor{zbgrau}{gray}{0.40}
+\fi
+\pagecolor{zbgrund}
+\AtBeginDocument{\color{zbtext}}
+
+\setlength{\parindent}{0pt}
+\setlength{\parskip}{0.35em}
+\AtBeginDocument{\raggedright\fontsize{9}{11}\selectfont}
+\AtBeginEnvironment{tabularx}{\footnotesize}
+
+% Angaben je Zettel
+\newcommand\zb@rubrik{}\newcommand\rubrik[1]{\renewcommand\zb@rubrik{#1}}
+\newcommand\zb@quelle{}\newcommand\quelle[1]{\renewcommand\zb@quelle{#1}}
+\newcommand\zb@pruefung{\textit{ungeprüft}}
+\newcommand\geprueft[1]{\renewcommand\zb@pruefung{geprüft am #1}}
+\newcommand\ungeprueft{\renewcommand\zb@pruefung{\textit{ungeprüft}}}
+\newcommand\zb@stand{\today}\newcommand\stand[1]{\renewcommand\zb@stand{#1}}
+
+% Alt-Text: wird beim Setzen nicht gedruckt. zettelbild bau liest ihn aus der Quelle,
+% das n-te \alttext wird die Beschreibung von Bild n.
+\newcommand\alttext[1]{}
+
+% Grafik: Datei ohne Endung, zettelbild bau wandelt SVG vorher in PDF um
+\newcommand\grafik[2][\linewidth]{\par\noindent\includegraphics[width=#1]{#2}\par}
+
+% Kopf: Konto links, Rubrik rechts, darunter die Linie
+\pagestyle{fancy}
+\fancyhf{}
+\fancyhead[L]{\small\color{zbfarbe}\textsc{\zb@kontoname}}
+\fancyhead[R]{\footnotesize\color{zbgrau}\zb@rubrik}
+\renewcommand{\headrulewidth}{0.4pt}
+\renewcommand{\footrulewidth}{0pt}
+\renewcommand\headrule{{\color{zbfarbe}%
+  \if j\csname zb@linie@\zb@konto\endcsname % doppelte Linie wie unter einer Summe
+    \hrule width\headwidth height0.4pt\vskip1.3pt\hrule width\headwidth height0.4pt\vskip-2.1pt
+  \else
+    \hrule width\headwidth height0.6pt\vskip-0.6pt
+  \fi}}
+
+% Fuß in einer Zeile: Quelle, Prüfvermerk, Stand links; Handle und Bildzählung rechts
+\fancyfoot[L]{\scriptsize\color{zbgrau}\ifdefempty{\zb@quelle}{}{Quelle: \zb@quelle\enspace·\enspace}\zb@pruefung, Stand \zb@stand}
+\fancyfoot[R]{\scriptsize\color{zbgrau}{\ttfamily\zb@handle}\ifnum\getpagerefnumber{LastPage}>1 \enspace·\enspace Bild \thepage/\pageref{LastPage}\fi}
+
+% Titel, optional mit Unterzeile, und Zwischenüberschrift
+\newcommand\titel[2][]{%
+  {\color{zbfarbe}\fontsize{12}{14}\selectfont\bfseries #2\par}%
+  \if\relax\detokenize{#1}\relax\else{\color{zbgrau}\itshape #1\par}\fi}
+\newcommand\abschnitt[1]{\par\vspace{0.15em}{\color{zbfarbe}\bfseries #1}\par\nopagebreak}
+
+% Zeichen wie im Tröt
+\newcommand\folgt{\ensuremath{\rightarrow}\ }
+\newcommand\VS{\textsc{vs.}}
+\newenvironment{punkte}{\begin{itemize}[leftmargin=1.1em,label=\textendash,itemsep=0.05em,topsep=0.1em,parsep=0pt]}{\end{itemize}}
+\newenvironment{folgerungen}{\begin{itemize}[leftmargin=1.3em,label=\ensuremath{\rightarrow},itemsep=0.05em,topsep=0.1em,parsep=0pt]}{\end{itemize}}
+\newenvironment{pruefliste}{\begin{itemize}[leftmargin=1.4em,label=\ensuremath{\square},itemsep=0.05em,topsep=0.1em,parsep=0pt]}{\end{itemize}}
+
+% Merkkasten
+\newtcolorbox{merke}[1][Merke]{enhanced,colback=zbgrund,colupper=zbtext,colframe=zbfarbe,boxrule=0.5pt,arc=0pt,
+  left=1.5mm,right=1.5mm,top=1.4mm,bottom=0.6mm,fonttitle=\scshape\footnotesize,coltitle=zbfarbe,
+  attach boxed title to top left={xshift=2mm,yshift=-2mm},
+  boxed title style={colback=zbgrund,colframe=zbgrund,boxrule=0pt,left=1mm,right=1mm,top=0pt,bottom=0pt},
+  before upper=\raggedright, title=#1}
+
+% Normen ohne Zeilenumbruch
+\newcommand\norm[1]{\mbox{\textup{#1}}}
+\endinput

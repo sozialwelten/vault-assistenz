@@ -2,3 +2,6 @@ __pycache__/
 *.pyc
 .venv/
 pruefung.toml
+muster/*/bild*.png
+muster/*/bild*.txt
+muster/*/zettel.pdf
