@@ -45,10 +45,10 @@
 \RequirePackage{etoolbox}
 
 \ifzb@afour
-  \RequirePackage[a4paper,top=14mm,bottom=14mm,left=13mm,right=13mm,headsep=3.5mm,footskip=7mm,columnsep=7mm]{geometry}
+  \RequirePackage[a4paper,top=14mm,bottom=17mm,left=13mm,right=13mm,headsep=3.5mm,footskip=7mm,columnsep=7mm]{geometry}
   \AtBeginDocument{\twocolumn}
 \else
-  \RequirePackage[a5paper,top=13mm,bottom=13mm,left=11mm,right=11mm,headsep=3.5mm,footskip=7mm]{geometry}
+  \RequirePackage[a5paper,top=13mm,bottom=16mm,left=11mm,right=11mm,headsep=3.5mm,footskip=7mm]{geometry}
 \fi
 
 % Latin Modern über die Dateinamen, damit es ohne Eintrag in fontconfig geht (Paket fonts-lmodern)
@@ -123,9 +123,15 @@
     \hrule width\headwidth height0.6pt\vskip-0.6pt
   \fi}}
 
-% Fuß in einer Zeile: Quelle, Prüfvermerk, Stand links; Handle und Bildzählung rechts
-\fancyfoot[L]{\scriptsize\color{zbgrau}\ifdefempty{\zb@quelle}{}{Quelle: \zb@quelle\enspace·\enspace}\zb@pruefung, Stand \zb@stand}
-\fancyfoot[R]{\scriptsize\color{zbgrau}{\ttfamily\zb@handle}\ifnum\getpagerefnumber{LastPage}>1 \enspace·\enspace Bild \thepage/\pageref{LastPage}\fi}
+% Fuß: rechts Handle und Bildzählung. Links Quelle, Prüfvermerk, Stand in einer Box,
+% die bis 2em vor den rechten Teil reicht. Lange Quellen brechen dort um, weitere
+% Zeilen laufen nach unten in den Rand, die erste bleibt auf Höhe des Handles.
+\newlength\zb@fussrechts
+\newcommand\zb@fussR{\scriptsize\color{zbgrau}{\ttfamily\zb@handle}\ifnum\getpagerefnumber{LastPage}>1 \enspace·\enspace Bild \thepage/\pageref{LastPage}\fi}
+\fancyfoot[L]{\settowidth\zb@fussrechts{\zb@fussR}%
+  \parbox[t]{\dimexpr\textwidth-\zb@fussrechts-2em\relax}{\scriptsize\raggedright\color{zbgrau}%
+    \ifdefempty{\zb@quelle}{}{Quelle: \zb@quelle\enspace·\enspace}\zb@pruefung, Stand \zb@stand}}
+\fancyfoot[R]{\zb@fussR}
 
 % Titel, optional mit Unterzeile, und Zwischenüberschrift
 \newcommand\titel[2][]{%
