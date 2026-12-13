@@ -1,7 +1,7 @@
 .TH NOTIZ 1 "Dezember 2026" "vault-assistenz" "Vaultassistenz"
 .nh
 .SH NAME
-notiz \- Notizen in einem Markdown-Vault lesen, anlegen und ändern, Text aus der Zwischenablage
+notiz \- Notizen in einem Markdown-Vault lesen, durchsuchen, anlegen und ändern, Text aus der Zwischenablage
 .SH ÜBERSICHT
 .B notiz liste
 .RI [ ORDNER ]
@@ -12,6 +12,15 @@ notiz \- Notizen in einem Markdown-Vault lesen, anlegen und ändern, Text aus de
 .B notiz zeige
 .IR NAME " [" NAME " ...]"
 .RB [ \-\-kopieren ]
+.br
+.B notiz suche
+.I BEGRIFF
+.RB [ \-\-vault
+.IR NAME ]
+.RB [ \-\-wort ]
+.RB [ \-\-zeilen ]
+.RB [ \-\-archiv ]
+.RB [ \-\-vertraulich ]
 .br
 .B notiz neu
 .I PFAD
@@ -79,6 +88,55 @@ Mit
 .B \-\-kopieren
 landet alles in der Zwischenablage statt auf dem Bildschirm, zum Einfügen im
 Chat.
+.TP
+.BI "suche " BEGRIFF
+Durchsucht Notiznamen und Text, ohne Rücksicht auf Groß- und Kleinschreibung.
+Mehrere Wörter gelten als ein Ausdruck, gesucht wird
+.I BEGRIFF
+so, wie er dasteht. Gedacht für den Anfang einer Arbeit: Bevor eine Assistenz
+etwas baut oder fragt, lässt sie nachsehen, was der Vault dazu schon enthält.
+.IP
+Durchsucht werden die Schaltzentrale aus
+.B OBSIDIAN_VAULT
+und der Zettelkasten aus
+.BR ZETTELKASTEN_VAULT .
+Fehlt diese Variable, sucht
+.B suche
+nur in der Schaltzentrale und sagt das. Bei zwei Vaults beginnt jede Zeile mit
+.B [S]
+für die Schaltzentrale oder
+.B [Z]
+für den Zettelkasten.
+.IP
+Je Notiz erscheint eine Zeile mit der ersten Fundstelle als
+.IR "Pfad:Zeile (n×): Ausschnitt" ,
+mit etwa 80 Zeichen um die Fundstelle und der Zahl der Fundzeilen, wenn es
+mehr als eine ist. Notizen, deren Name den Begriff enthält, stehen oben und
+tragen
+.BR (Name) .
+Alle Fundzeilen zeigt
+.BR \-\-zeilen .
+.IP
+Notizen in Ordnern namens
+.B Übergabe
+oder
+.B Vorfassungen
+bleiben außen vor. Das sind ältere Fassungen, die als Momentaufnahmen
+aufbewahrt werden und den aktuellen Stand nur wiederholen. Einbeziehen lassen
+sie sich mit
+.BR \-\-archiv .
+.IP
+Vertrauliche Notizen bleiben ebenfalls außen vor. Als vertraulich gilt, wie bei
+.BR karte ,
+eine Notiz mit dem Wort
+.B vertraulich
+in den ersten acht Zeilen. Eine Assistenz bezieht sie nur ein, wenn der Mensch
+es ausdrücklich will.
+.IP
+Am Ende meldet
+.B suche
+auf der Fehlerausgabe, wie viele vertrauliche und wie viele archivierte
+Notizen Treffer hatten.
 .TP
 .BI "neu " PFAD
 Legt eine neue Notiz an.
@@ -150,6 +208,47 @@ Standardeingabe und mit
 Nur bei
 .BR zeige ,
 siehe dort.
+.TP
+.BI \-\-vault " NAME"
+Nur bei
+.BR suche :
+nur einen Vault durchsuchen,
+.B schaltzentrale
+oder
+.BR zettelkasten .
+Ein eindeutiger Anfang genügt, etwa
+.BR "\-\-vault z" .
+Vorgabe ist
+.BR alle .
+.TP
+.B \-\-wort
+Nur bei
+.BR suche :
+nur ganze Wörter, sodass
+.B Gabe
+keine
+.B Übergabe
+findet.
+.TP
+.B \-\-zeilen
+Nur bei
+.BR suche :
+jede Fundzeile in einer eigenen Zeile statt einer Zeile je Notiz.
+.TP
+.B \-\-archiv
+Nur bei
+.BR suche :
+auch Ordner namens
+.B Übergabe
+und
+.B Vorfassungen
+durchsuchen.
+.TP
+.B \-\-vertraulich
+Nur bei
+.BR suche :
+vertrauliche Notizen einbeziehen. Ihre Zeilen tragen dann
+.BR [vertraulich] .
 .SH BLÖCKE
 Ein Änderungsblock für
 .B aendere
@@ -214,6 +313,11 @@ nicht an.
 Pfad zum Vault, Pflicht. Für einen zweiten Vault genügt es, die Variable für
 einen Aufruf zu setzen.
 .TP
+.B ZETTELKASTEN_VAULT
+Pfad zum Zettelkasten, nur für
+.BR suche ,
+darf fehlen.
+.TP
 .B NOTIZ_RUECKBLICK
 Anderer Ordner im Vault für die Rückblick-Notizen.
 .PP
@@ -230,7 +334,9 @@ oder
 0 bei Erfolg, auch wenn bei
 .B \-z
 die Frage mit Nein beantwortet wird. 1 bei Fehlern, unbekanntem Aufruf oder
-wenn ein Block nicht passt, dann ist nichts geändert.
+wenn ein Block nicht passt, dann ist nichts geändert. Bei
+.B suche
+auch 1, wenn es keine sichtbaren Treffer gibt.
 .SH BEISPIELE
 .TP
 .B notiz karte Assistenz
@@ -238,6 +344,15 @@ wenn ein Block nicht passt, dann ist nichts geändert.
 .TP
 .B notiz zeige \(dqLage\(dq \(dqVault\-Konventionen\(dq \-\-kopieren
 Zwei Notizen in die Zwischenablage, zum Einfügen im Chat.
+.TP
+.B notiz suche Transkription
+Nachsehen, was beide Vaults zur Transkription schon enthalten.
+.TP
+.B notiz suche \(dqWG Kosten\(dq \-\-vault schaltzentrale
+Einen Ausdruck aus zwei Wörtern nur in der Schaltzentrale suchen.
+.TP
+.B notiz suche Gabe \-\-wort \-\-vault z \-\-zeilen
+Im Zettelkasten jede Zeile mit dem ganzen Wort Gabe.
 .TP
 .B notiz aendere \(dqLage\(dq \-z
 Änderungsblöcke aus der Zwischenablage anwenden.

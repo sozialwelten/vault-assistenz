@@ -10,6 +10,13 @@ Zwischenablage (-z) oder über die Standardeingabe, etwa als Heredoc.
   notiz zeige NAME [NAME …] [--kopieren]
                                 Pfad und Inhalt einer oder mehrerer Notizen, mit
                                 --kopieren in die Zwischenablage statt auf den Bildschirm
+  notiz suche BEGRIFF [--vault NAME] [--wort] [--zeilen] [--archiv] [--vertraulich]
+                                Notiznamen und Text in Schaltzentrale und Zettelkasten
+                                durchsuchen, eine Zeile je Notiz mit erster Fundstelle
+                                und Anzahl. --vault schaltzentrale oder zettelkasten
+                                beschränkt auf einen Vault, --wort nur ganze Wörter,
+                                --zeilen jede Fundzeile, --archiv auch Ordner Übergabe
+                                und Vorfassungen, --vertraulich auch vertrauliche Notizen
   notiz neu PFAD                neue Notiz aus der Standardeingabe, PFAD mit Ordner
   notiz ersetze NAME            ganze Notiz durch die Standardeingabe ersetzen
   notiz aendere NAME            Textstellen tauschen, Blöcke aus der Standardeingabe:
@@ -41,7 +48,8 @@ Optionen für neu, ersetze und aendere:
                                 Geht mit der Standardeingabe und mit -z.
 
 NAME ist der Dateiname ohne .md, etwa "Finanzen", oder ein Pfad im Vault,
-etwa "Verwaltung/Finanzen". Der Vault steht in der Umgebungsvariablen OBSIDIAN_VAULT.
+etwa "Verwaltung/Finanzen". Der Vault steht in der Umgebungsvariablen OBSIDIAN_VAULT,
+der Zettelkasten für suche in ZETTELKASTEN_VAULT (darf fehlen).
 Die Rückblick-Notizen liegen im Ordner „Assistenz/Rückblick“, ein anderer Ordner im
 Vault über NOTIZ_RUECKBLICK. Den Ordner legt notiz nicht selbst an.
 Vor jeder Änderung legt das Programm eine Sicherung unter ~/.local/state/notiz/ an.
@@ -283,13 +291,18 @@ def kurzfassung(text):
 STAND = re.compile(r"Stand[:\s*]+(?:[A-Za-zäöü]+,\s*)?(\d{1,2}\.\d{1,2}\.\d{4}|\d{4}-\d{2}-\d{2})")
 
 
+def ist_vertraulich(zeilen):
+    """Gleiche Regel wie bei karte: „vertraulich“ irgendwo in den ersten acht Zeilen."""
+    return "vertraulich" in "\n".join(zeilen[:8]).lower()
+
+
 def kopf(p):
     """Stand-Datum, erster Satz und Vertraulichkeit aus dem Anfang einer Notiz."""
     zeilen = p.read_text(encoding="utf-8").splitlines()[:40]
     anfang = "\n".join(zeilen[:8])
     m = STAND.search(anfang)
     stand = m.group(1) if m else "ohne Stand"
-    vertraulich = "vertraulich" in anfang.lower()
+    vertraulich = ist_vertraulich(zeilen)
     satz = ""
     for z in zeilen:
         t = z.strip()
@@ -314,6 +327,127 @@ def karte(v, ordner=None):
             stand, satz, vertraulich = kopf(p)
             marke = "[vertraulich] " if vertraulich else ""
             print(f"{p.relative_to(v).with_suffix('')} | {stand} | {marke}{satz}")
+
+
+VAULTS = ("schaltzentrale", "zettelkasten")
+ARCHIV = {"Übergabe", "Vorfassungen"}
+AUSSCHNITT = 80
+
+
+def zettelkasten():
+    """Pfad aus ZETTELKASTEN_VAULT oder None, wenn die Variable nicht gesetzt ist."""
+    pfad = os.environ.get("ZETTELKASTEN_VAULT")
+    if not pfad:
+        return None
+    z = Path(pfad).expanduser()
+    if not z.is_dir():
+        fehler(f"Zettelkasten nicht gefunden: {z} (aus ZETTELKASTEN_VAULT)")
+    return z
+
+
+def ausschnitt(zeile, pos, laenge):
+    """Etwa AUSSCHNITT Zeichen um die Fundstelle, Leerraum zusammengezogen."""
+    anfang = max(0, pos - (AUSSCHNITT - laenge) // 2)
+    ende = min(len(zeile), anfang + AUSSCHNITT)
+    anfang = max(0, ende - AUSSCHNITT)
+    teil = " ".join(zeile[anfang:ende].split())
+    return ("…" if anfang > 0 else "") + teil + ("…" if ende < len(zeile) else "")
+
+
+def suche(v, begriff, wahl="alle", mit_vertraulichem=False, mit_archiv=False,
+          alle_zeilen=False, ganzes_wort=False):
+    muster = re.compile((r"\b" + re.escape(begriff) + r"\b") if ganzes_wort else re.escape(begriff),
+                        re.IGNORECASE)
+    quellen = []
+    if wahl in ("alle", "schaltzentrale"):
+        quellen.append(("S", v))
+    if wahl in ("alle", "zettelkasten"):
+        z = zettelkasten()
+        if z:
+            quellen.append(("Z", z))
+        elif wahl == "zettelkasten":
+            fehler("ZETTELKASTEN_VAULT ist nicht gesetzt. Etwa in ~/.bash_aliases: export ZETTELKASTEN_VAULT=…")
+        else:
+            print("Hinweis: ZETTELKASTEN_VAULT ist nicht gesetzt, nur die Schaltzentrale durchsucht.",
+                  file=sys.stderr)
+    oben, unten = [], []
+    vertraulich_aus, archiv_aus = 0, 0
+    for kuerzel, basis in quellen:
+        for p in alle(basis):
+            zeilen = p.read_text(encoding="utf-8", errors="replace").splitlines()
+            im_namen = bool(muster.search(p.stem))
+            funde = []
+            for nr, zeile in enumerate(zeilen, 1):
+                m = muster.search(zeile)
+                if m:
+                    funde.append((nr, ausschnitt(zeile, m.start(), m.end() - m.start())))
+            if not (im_namen or funde):
+                continue
+            vertraulich = ist_vertraulich(zeilen)
+            if vertraulich and not mit_vertraulichem:
+                vertraulich_aus += 1
+                continue
+            if ARCHIV & set(p.relative_to(basis).parts[:-1]) and not mit_archiv:
+                archiv_aus += 1
+                continue
+            name = f"{f'[{kuerzel}] ' if len(quellen) > 1 else ''}{p.relative_to(basis).with_suffix('')}"
+            name += " [vertraulich]" if vertraulich else ""
+            ziel = oben if im_namen else unten
+            if alle_zeilen:
+                if im_namen:
+                    ziel.append(f"{name} (Name)")
+                ziel += [f"{name}:{nr}: {text}" for nr, text in funde]
+            elif funde:
+                nr, text = funde[0]
+                anzahl = f" ({len(funde)}×)" if len(funde) > 1 else ""
+                ziel.append(f"{name}{' (Name)' if im_namen else ''}:{nr}{anzahl}: {text}")
+            else:
+                ziel.append(f"{name} (Name)")
+    for zeile in oben + unten:
+        print(zeile)
+    if vertraulich_aus:
+        print(f"{vertraulich_aus} vertrauliche Notiz(en) mit Treffern ausgelassen, "
+              "einbeziehen mit --vertraulich (nur auf ausdrücklichen Wunsch).", file=sys.stderr)
+    if archiv_aus:
+        print(f"{archiv_aus} Notiz(en) in Übergaben und Vorfassungen ausgelassen, "
+              "einbeziehen mit --archiv.", file=sys.stderr)
+    if not (oben or unten):
+        weitere = "weiteren " if vertraulich_aus or archiv_aus else ""
+        print(f"Keine {weitere}Treffer für „{begriff}“.", file=sys.stderr)
+        sys.exit(1)
+
+
+def suche_aufruf(v, rest):
+    woerter, wahl = [], "alle"
+    schalter = {"--vertraulich": False, "--archiv": False, "--zeilen": False, "--wort": False}
+    i = 0
+    while i < len(rest):
+        r = rest[i]
+        if r == "--vault" or r.startswith("--vault="):
+            if "=" in r:
+                wert = r.split("=", 1)[1]
+            elif i + 1 < len(rest):
+                i += 1
+                wert = rest[i]
+            else:
+                fehler("--vault braucht einen Wert: schaltzentrale, zettelkasten oder alle")
+            passend = [n for n in VAULTS + ("alle",) if wert and n.startswith(wert.lower())]
+            if len(passend) != 1:
+                fehler(f"unbekannter Vault „{wert}“. Möglich: schaltzentrale, zettelkasten, alle")
+            wahl = passend[0]
+        elif r in schalter:
+            schalter[r] = True
+        elif r.startswith("-") and len(r) > 1:
+            fehler(f"unbekannte Option {r} für suche. Möglich: --vault, "
+                   + ", ".join(schalter))
+        else:
+            woerter.append(r)
+        i += 1
+    begriff = " ".join(woerter).strip()
+    if not begriff:
+        fehler("suche braucht einen Begriff, etwa: notiz suche Transkription")
+    suche(v, begriff, wahl, schalter["--vertraulich"], schalter["--archiv"],
+          schalter["--zeilen"], schalter["--wort"])
 
 
 def zwischenablage(text):
@@ -467,6 +601,8 @@ def main():
         karte(v, *rest)
     elif befehl == "zeige" and [r for r in rest if r != "--kopieren"]:
         zeige(v, [r for r in rest if r != "--kopieren"], "--kopieren" in rest)
+    elif befehl == "suche":
+        suche_aufruf(v, rest)
     elif befehl == "neu" and len(rest) == 1:
         neu(v, rest[0], z, probe)
     elif befehl == "ersetze" and len(rest) == 1:
