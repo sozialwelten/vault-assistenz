@@ -22,7 +22,8 @@ macht aus einer LaTeX-Quelle die Bilder für einen Zettel, jede Seite ein Bild,
 höchstens vier. Alle Anhänge bekommen damit dasselbe Aussehen: Kopfzeile mit dem
 Namen des Kontos in dessen Farbe, Titel, kompakter Satz in 9 Punkt auf A5 und ein
 Fuß mit Quelle, Prüfvermerk, Stand und Handle. Gedacht für Inhalte mit hoher
-Dichte, die gelesen werden wie eine Buchseite.
+Dichte, die gelesen werden wie eine Buchseite. Für Schaubilder, die mehr Fläche
+brauchen, gibt es A3 quer mit Kästen in Spalten, Statuspunkten und Abläufen.
 .PP
 Ein Zettelordner enthält die Quelle
 .BR zettel.tex ,
@@ -129,7 +130,10 @@ Optionen des Pakets: das Konto, dazu
 .B hell
 für die helle Fassung statt der dunklen und
 .B a4
-für A4 zweispaltig statt A5.
+für A4 zweispaltig oder
+.B a3
+für A3 quer statt A5. A3 ist einspaltig und für Schaubilder gedacht, die
+Grundschrift ist dort 10,5 statt 9 Punkt, der Titel 18 statt 12 Punkt.
 .TP
 .BR \erubrik{} ", " \equelle{}
 Rubrik rechts im Kopf, Quelle links im Fuß. Ohne Quelle entfällt sie im Fuß.
@@ -181,6 +185,31 @@ Listen mit Halbgeviertstrich, Pfeil oder Kästchen.
 .BR merke [ \fITitel\fB ]
 Kasten mit Titel im Rahmen.
 .TP
+.BR kasten [ \fIOptionen\fB ]{ \fITitel\fB }
+Kasten mit dünnem Rahmen und Überschrift in der Kontofarbe. Die Optionen gehen
+an tcolorbox, in
+.B spalten
+etwa
+.B raster multicolumn=2
+für einen Kasten über zwei Spalten.
+.TP
+.BR spalten [ \fIOptionen\fB ]{ \fIAnzahl\fB }
+Setzt die Kästen darin nebeneinander, Zeile für Zeile gleich hoch. Die Optionen
+gehen an tcbraster.
+.TP
+.BR statusliste ", " \eerledigt ", " \eoffen ", " \epruefen ", " \elegende
+Liste mit farbigem Punkt je Eintrag, geschrieben als
+.BR \eitem[\eoffen] .
+Die drei Farben sind für die helle und die dunkle Fassung abgestimmt.
+.B \elegende
+erklärt sie in einer Zeile.
+.TP
+.BR ablauf { \fIAnzahl\fB } ", " \eschritt{}
+Schritte nebeneinander, nummeriert, mit Pfeilen dazwischen und gleich hoch. Die
+Anzahl teilt die Zeilenbreite auf, sie muss zur Zahl der
+.B \eschritt
+passen.
+.TP
 .BR \enorm{} ", " \efolgt ", " \eVS
 Normzitat ohne Zeilenumbruch, Pfeil, Kapitälchen-vs. wie im Tröt.
 .PP
@@ -192,8 +221,14 @@ diese statt der aus dem Repo.
 .SH OPTIONEN
 .TP
 .BI \-\-dpi " N"
-Auflösung der Bilder, Vorgabe 300. Eine A5-Seite wird damit rund 1750 mal
-2480 Pixel groß.
+Auflösung der Bilder. Ohne Angabe nimmt
+.B bau
+300 dpi, aber nur so viel, dass eine Seite unter 8,3 Megapixeln bleibt. Darüber
+verkleinert Mastodon Bilder in Beiträgen selbst. A5 wird damit 1750 mal
+2480 Pixel groß, A4 bekommt 291 dpi und A3 quer 206 dpi, das sind 3407 mal
+2409 Pixel. Eine Angabe mit
+.B \-\-dpi
+gilt ohne diese Grenze.
 .TP
 .B \-\-erneut
 Auch einen Zettel neu bauen, der schon eine Datei
@@ -245,6 +280,9 @@ posten.
 .TP
 .B zettelbild bau muster/Hauptbuch\-Beispiel
 Das Beispiel aus dem Repo setzen.
+.TP
+.B zettelbild bau muster/Hauptbuch\-Schaubild
+Das Beispiel für ein Schaubild auf A3 quer setzen.
 .SH SIEHE AUCH
 .BR zettel\-posten (1),
 .BR xelatex (1),

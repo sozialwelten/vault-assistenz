@@ -22,6 +22,7 @@ Zettel (.gepostet) wird nur mit --erneut neu gebaut.
 
 Ausführlich in `man zettelbild`.
 """
+import math
 import os
 import re
 import shutil
@@ -45,6 +46,8 @@ INSTANZ = os.environ.get("ZETTEL_INSTANZ", "ifwo.eu")
 HOECHSTENS_BILDER = 4
 BESCHREIBUNG = 1500
 GRENZE = 500
+PIXEL = 8_294_400  # Mastodon verkleinert Bilder in Beiträgen über 8,3 Megapixel
+DPI = 300
 URL = re.compile(r"https?://\S+")
 UNERLAUBT = re.compile(r'[#^\[\]|\\:*?"<>/]')
 BILDDATEI = re.compile(r"^bild\d+\.(png|txt)$")
@@ -52,7 +55,7 @@ GRAFIK = {".svg", ".pdf", ".png", ".jpg", ".jpeg"}
 ANHANG = {".png", ".jpg", ".jpeg", ".gif", ".webp"}  # was zettel-posten anhängt
 VORLAGE = """\
 % Quelle der Bildanhänge. Setzen mit: zettelbild bau "{ordner}"
-% Optionen: Konto, dazu hell für die helle Fassung und a4 für A4 zweispaltig.
+% Optionen: Konto, dazu hell für die helle Fassung, a4 für A4 zweispaltig, a3 für A3 quer.
 % Jede Seite wird ein Bild, höchstens vier. Je Seite ein \\alttext{{}}, in der
 % Reihenfolge der Seiten, mit dem Inhalt der Seite in Worten (höchstens 1500 Zeichen).
 \\documentclass[10pt]{{article}}
@@ -174,7 +177,16 @@ def konto_in(tex):
     return None
 
 
-def bau(ordner, dpi=300, erneut=False):
+def aufloesung(info):
+    """Höchstens DPI, aber so, dass eine Seite unter PIXEL bleibt."""
+    m = re.search(r"^Page size:\s+([\d.]+) x ([\d.]+) pts", info, re.M)
+    if not m:
+        return DPI
+    zoll = float(m.group(1)) / 72 * float(m.group(2)) / 72
+    return min(DPI, int(math.sqrt(PIXEL / zoll)) - 1)
+
+
+def bau(ordner, dpi=None, erneut=False):
     ordner = Path(ordner).expanduser().resolve()
     quelle = ordner / "zettel.tex"
     if not quelle.is_file():
@@ -223,6 +235,8 @@ def bau(ordner, dpi=300, erneut=False):
                 probleme.append(f"Alt-Text {n} hat {len(t)} Zeichen, erlaubt sind {BESCHREIBUNG}")
         if probleme:
             fehler("nichts geschrieben:\n  " + "\n  ".join(probleme))
+        if dpi is None:
+            dpi = aufloesung(info)
         subprocess.run(["pdftoppm", "-r", str(dpi), "-png", str(arbeit / "zettel.pdf"), str(arbeit / "seite")],
                        check=True)
         for alt in ordner.iterdir():
@@ -233,7 +247,7 @@ def bau(ordner, dpi=300, erneut=False):
             shutil.copy(bild, ordner / f"bild{n}.png")
             (ordner / f"bild{n}.txt").write_text(text + "\n", encoding="utf-8")
         shutil.copy(arbeit / "zettel.pdf", ordner / "zettel.pdf")
-    print(f"{seiten} Bild(er) in {ordner}")
+    print(f"{seiten} Bild(er) in {ordner}, {dpi} dpi")
     for n, t in enumerate(texte, 1):
         groesse = (ordner / f"bild{n}.png").stat().st_size // 1024
         print(f"  bild{n}.png  {groesse} KB, Alt-Text {len(t)} Zeichen")
@@ -273,7 +287,7 @@ def main():
     elif befehl == "bau" and rest:
         erneut = "--erneut" in rest
         rest = [r for r in rest if r != "--erneut"]
-        dpi = 300
+        dpi = None
         if "--dpi" in rest:
             i = rest.index("--dpi")
             try:

@@ -1,0 +1,55 @@
+\documentclass[10pt]{article}
+\usepackage[hotelfachwesen,a3]{zettelbild}
+\rubrik{Beispiel · Monatsabschluss}
+\quelle{Beispiel für die Vorlage}
+\ungeprueft
+\stand{14.12.2026}
+\begin{document}
+\alttext{Beispiel für ein Schaubild auf A3 quer: Stand eines Monatsabschlusses in drei Bereichen. Konten: Bankkonten abgestimmt, offene Posten der Debitoren und Kreditoren offen, Kasse zu prüfen. Abgrenzungen: Rechnungen des Folgemonats und offene Lieferantenrechnungen offen, Abschreibungen gebucht. Meldungen: Umsatzsteuer-Voranmeldung offen, Lohnbuchungen übernommen. Ablauf in fünf Schritten von der Kontenabstimmung bis zur Übergabe an die Kanzlei. Beispiel, Inhalt nicht geprüft.}
+\titel[Beispiel für die Vorlage, Inhalt nicht geprüft]{Monatsabschluss: Stand der Arbeiten}
+\legende
+
+\begin{spalten}{3}
+\begin{kasten}{Konten}
+\begin{statusliste}
+\item[\erledigt] Bankkonten mit den Auszügen abgestimmt
+\item[\offen] offene Posten der Debitoren durchgesehen
+\item[\offen] offene Posten der Kreditoren durchgesehen
+\item[\pruefen] Kassenbestand gegen das Kassenbuch
+\end{statusliste}
+\end{kasten}
+\begin{kasten}{Abgrenzungen}
+\begin{statusliste}
+\item[\offen] Rechnungen, die den Folgemonat betreffen
+\item[\offen] Lieferungen ohne Rechnung
+\item[\erledigt] Abschreibungen gebucht
+\end{statusliste}
+\end{kasten}
+\begin{kasten}{Meldungen}
+\begin{statusliste}
+\item[\offen] Umsatzsteuer-Voranmeldung
+\item[\erledigt] Lohnbuchungen übernommen
+\item[\pruefen] Dauerfristverlängerung beantragt?
+\end{statusliste}
+\end{kasten}
+\begin{kasten}[raster multicolumn=2]{Merke}
+Ein Kasten in \texttt{spalten} reicht mit \texttt{raster multicolumn=2} über zwei Spalten. Die Kästen einer Zeile werden gleich hoch.
+\end{kasten}
+\begin{kasten}{Zeichen wie im Tröt}
+\begin{folgerungen}
+\item Abstimmung vor Abgrenzung
+\item Buchen \VS\ Prüfen
+\end{folgerungen}
+\end{kasten}
+\end{spalten}
+
+\begin{kasten}{Ablauf}
+\begin{ablauf}{5}
+\schritt{Bankkonten abstimmen}
+\schritt{offene Posten durchsehen}
+\schritt{Abgrenzungen buchen}
+\schritt{Voranmeldung erstellen}
+\schritt{Übergabe an die Kanzlei}
+\end{ablauf}
+\end{kasten}
+\end{document}

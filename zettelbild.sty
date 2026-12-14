@@ -5,17 +5,20 @@
 % Optionen:
 %   Konto:   hotelfachwesen (auch hauptbuch), verein, oikos, analytics, waldbau, soziologie
 %   Fassung: dunkel (Vorgabe) oder hell
-%   Format:  a5 (Vorgabe) oder a4, A4 zweispaltig
+%   Format:  a5 (Vorgabe), a4 (A4 zweispaltig) oder a3 (A3 quer, für Schaubilder)
 %
 % Befehle je Zettel: \rubrik{} \quelle{} \ungeprueft \geprueft{Datum} \stand{Datum}
 %   \titel[Unterzeile]{Titel} \abschnitt{} \alttext{} \grafik[Breite]{Datei} \norm{} \folgt \VS
 % Umgebungen: punkte, folgerungen, pruefliste, merke[Titel]
+% Schaubilder: kasten[Optionen]{Titel}, spalten[Optionen]{Anzahl}, ablauf{Anzahl} mit \schritt{},
+%   statusliste mit \item[\erledigt], \item[\offen], \item[\pruefen], dazu \legende
 \NeedsTeXFormat{LaTeX2e}
-\ProvidesPackage{zettelbild}[2026/12/12 Bildanhaenge fuer Zettel]
+\ProvidesPackage{zettelbild}[2026/12/14 Bildanhaenge fuer Zettel]
 
 \newcommand\zb@konto{hotelfachwesen}
 \newif\ifzb@dunkel \zb@dunkeltrue
 \newif\ifzb@afour \zb@afourfalse
+\newif\ifzb@athree \zb@athreefalse
 \DeclareOption{hotelfachwesen}{\renewcommand\zb@konto{hotelfachwesen}}
 \DeclareOption{hauptbuch}{\renewcommand\zb@konto{hotelfachwesen}}
 \DeclareOption{verein}{\renewcommand\zb@konto{verein}}
@@ -25,9 +28,10 @@
 \DeclareOption{soziologie}{\renewcommand\zb@konto{soziologie}}
 \DeclareOption{dunkel}{\zb@dunkeltrue}
 \DeclareOption{hell}{\zb@dunkelfalse}
-\DeclareOption{a5}{\zb@afourfalse}
-\DeclareOption{a4}{\zb@afourtrue}
-\DeclareOption*{\PackageError{zettelbild}{Unbekannte Option \CurrentOption}{Erlaubt sind die Konten, hell, dunkel, a5 und a4.}}
+\DeclareOption{a5}{\zb@afourfalse\zb@athreefalse}
+\DeclareOption{a4}{\zb@afourtrue\zb@athreefalse}
+\DeclareOption{a3}{\zb@athreetrue\zb@afourfalse}
+\DeclareOption*{\PackageError{zettelbild}{Unbekannte Option \CurrentOption}{Erlaubt sind die Konten, hell, dunkel, a5, a4 und a3.}}
 \ProcessOptions\relax
 
 \RequirePackage{fontspec}
@@ -44,12 +48,14 @@
 \RequirePackage{amssymb}
 \RequirePackage{etoolbox}
 
-\ifzb@afour
+\ifzb@athree
+  \RequirePackage[a3paper,landscape,top=16mm,bottom=20mm,left=16mm,right=16mm,headsep=4mm,footskip=8mm]{geometry}
+\else\ifzb@afour
   \RequirePackage[a4paper,top=14mm,bottom=17mm,left=13mm,right=13mm,headsep=3.5mm,footskip=7mm,columnsep=7mm]{geometry}
   \AtBeginDocument{\twocolumn}
 \else
   \RequirePackage[a5paper,top=13mm,bottom=16mm,left=11mm,right=11mm,headsep=3.5mm,footskip=7mm]{geometry}
-\fi
+\fi\fi
 
 % Latin Modern über die Dateinamen, damit es ohne Eintrag in fontconfig geht (Paket fonts-lmodern)
 \setmainfont{lmroman10}[Extension=.otf,UprightFont=*-regular,BoldFont=*-bold,
@@ -80,18 +86,29 @@
   \definecolor{zbgrund}{HTML}{1B1B1F}
   \definecolor{zbtext}{HTML}{E4E2DD}
   \definecolor{zbgrau}{HTML}{9A9AA2}
+  \definecolor{zberledigt}{HTML}{8CCB95}
+  \definecolor{zboffen}{HTML}{E8907A}
+  \definecolor{zbpruefen}{HTML}{E8B54A}
 \else
   \definecolor{zbfarbe}{HTML}{\csname zb@hell@\zb@konto\endcsname}
   \definecolor{zbgrund}{HTML}{FFFFFF}
   \definecolor{zbtext}{HTML}{000000}
   \definecolor{zbgrau}{gray}{0.40}
+  \definecolor{zberledigt}{HTML}{2F7A3E}
+  \definecolor{zboffen}{HTML}{A3402A}
+  \definecolor{zbpruefen}{HTML}{8A5F00}
 \fi
 \pagecolor{zbgrund}
 \AtBeginDocument{\color{zbtext}}
 
 \setlength{\parindent}{0pt}
 \setlength{\parskip}{0.35em}
-\AtBeginDocument{\raggedright\fontsize{9}{11}\selectfont}
+% Grundschrift 9 Punkt, auf A3 quer 10,5 Punkt, damit die große Fläche nicht leer bleibt
+\ifzb@athree
+  \AtBeginDocument{\raggedright\fontsize{10.5}{13}\selectfont}
+\else
+  \AtBeginDocument{\raggedright\fontsize{9}{11}\selectfont}
+\fi
 \AtBeginEnvironment{tabularx}{\footnotesize}
 
 % Angaben je Zettel
@@ -129,13 +146,14 @@
 \newlength\zb@fussrechts
 \newcommand\zb@fussR{\scriptsize\color{zbgrau}{\ttfamily\zb@handle}\ifnum\getpagerefnumber{LastPage}>1 \enspace·\enspace Bild \thepage/\pageref{LastPage}\fi}
 \fancyfoot[L]{\settowidth\zb@fussrechts{\zb@fussR}%
-  \parbox[t]{\dimexpr\textwidth-\zb@fussrechts-2em\relax}{\scriptsize\raggedright\color{zbgrau}%
+  \parbox[t]{\dimexpr\textwidth-\zb@fussrechts-2em\relax}{\scriptsize\raggedright\leavevmode\color{zbgrau}%
     \ifdefempty{\zb@quelle}{}{Quelle: \zb@quelle\enspace·\enspace}\zb@pruefung, Stand \zb@stand}}
 \fancyfoot[R]{\zb@fussR}
 
 % Titel, optional mit Unterzeile, und Zwischenüberschrift
+\ifzb@athree\newcommand\zb@titelgroesse{\fontsize{18}{21}}\else\newcommand\zb@titelgroesse{\fontsize{12}{14}}\fi
 \newcommand\titel[2][]{%
-  {\color{zbfarbe}\fontsize{12}{14}\selectfont\bfseries #2\par}%
+  {\color{zbfarbe}\zb@titelgroesse\selectfont\bfseries #2\par}%
   \if\relax\detokenize{#1}\relax\else{\color{zbgrau}\itshape #1\par}\fi}
 \newcommand\abschnitt[1]{\par\vspace{0.15em}{\color{zbfarbe}\bfseries #1}\par\nopagebreak}
 
@@ -152,6 +170,39 @@
   attach boxed title to top left={xshift=2mm,yshift=-2mm},
   boxed title style={colback=zbgrund,colframe=zbgrund,boxrule=0pt,left=1mm,right=1mm,top=0pt,bottom=0pt},
   before upper=\raggedright, title=#1}
+
+% Schaubilder: Kästen in Spalten, Status je Punkt, Abläufe in Schritten.
+% Gedacht für das Format a3, gehen aber auf jeder Seite.
+\ifzb@athree\newcommand\zb@klein{\small}\else\newcommand\zb@klein{\footnotesize}\fi
+\newcommand\zb@punkt[1]{\raisebox{0.05ex}{\tikz[baseline=-0.55ex]\fill[#1] (0,0) circle (0.6ex);}}
+\newcommand\erledigt{\zb@punkt{zberledigt}}
+\newcommand\offen{\zb@punkt{zboffen}}
+\newcommand\pruefen{\zb@punkt{zbpruefen}}
+\newcommand\legende{{\zb@klein\color{zbgrau}\erledigt\ erledigt\quad\offen\ offen\quad\pruefen\ prüfen\par}}
+\newenvironment{statusliste}{\begin{itemize}[leftmargin=1.3em,labelsep=0.4em,itemsep=0.1em,topsep=0.1em,parsep=0pt]}{\end{itemize}}
+% Kasten mit Überschrift in der Kontofarbe. Optionen gehen an tcolorbox,
+% in spalten etwa raster multicolumn=2 für einen Kasten über zwei Spalten.
+\newtcolorbox{kasten}[2][]{enhanced,colback=zbgrund,colupper=zbtext,colframe=zbgrau!55!zbgrund,
+  boxrule=0.5pt,arc=1pt,left=2mm,right=2mm,top=1.6mm,bottom=1.6mm,
+  before upper={\raggedright\setlength{\parskip}{0.3em}{\color{zbfarbe}\bfseries #2\par}},#1}
+% Spalten mit gleich hohen Kästen je Zeile
+\newenvironment{spalten}[2][]{\par\begin{tcbraster}[raster columns=#2,raster equal height=rows,
+  raster column skip=4mm,raster row skip=4mm,raster before skip=1.5mm,raster after skip=1.5mm,#1]}%
+  {\end{tcbraster}\par}
+% Ablauf: Anzahl der Schritte als Argument, je Schritt \schritt{Text}, nummeriert, mit Pfeilen
+\newlength\zb@pfeilbreite \setlength\zb@pfeilbreite{6mm}
+\newlength\zb@schrittbreite
+\newcounter{zbschritt}\newcounter{zbablauf}
+\newenvironment{ablauf}[1]{\par\stepcounter{zbablauf}\setcounter{zbschritt}{0}%
+  \setlength\zb@schrittbreite{\dimexpr(\linewidth-\zb@pfeilbreite*\numexpr#1-1\relax)/#1\relax}%
+  \noindent\ignorespaces}{\unskip\par}
+\newcommand\schritt[1]{\unskip\stepcounter{zbschritt}%
+  \ifnum\value{zbschritt}>1 \makebox[\zb@pfeilbreite]{\color{zbfarbe}$\rightarrow$}\fi
+  \begin{tcolorbox}[nobeforeafter,box align=center,width=\zb@schrittbreite,
+    equal height group=zbablauf\arabic{zbablauf},valign=center,halign=center,
+    colback=zbgrund,colupper=zbtext,colframe=zbgrau!55!zbgrund,boxrule=0.5pt,arc=1pt,
+    left=1mm,right=1mm,top=1.2mm,bottom=1.2mm,fontupper=\zb@klein]%
+    {\color{zbfarbe}\bfseries\arabic{zbschritt}}\par #1\end{tcolorbox}\ignorespaces}
 
 % Normen ohne Zeilenumbruch
 \newcommand\norm[1]{\mbox{\textup{#1}}}
